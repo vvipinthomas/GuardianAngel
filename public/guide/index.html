@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User guide — GuardianAngel</title>
+<meta name="description" content="Install GuardianAngel from GitHub and run it on Docker, AWS, Azure, Google Cloud, Kubernetes or Cloudflare. Set up SSO, budgets, guardrails, key slots, MCP tools, agents and repository protection.">
+<meta name="theme-color" content="#121833">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1F2A5C"/><ellipse cx="32" cy="14" rx="14" ry="4.5" fill="none" stroke="#D9A441" stroke-width="3"/><path d="M32 22l14 5v10c0 9-6 15-14 18-8-3-14-9-14-18V27z" fill="#FFFDF7"/><path d="M26 38l4.5 4.5L39 34" fill="none" stroke="#1F2A5C" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>GuardianAngel</a>
+    <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/guide/">User guide</a><a href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">GitHub</a><a class="btn primary" href="/app/">Open console</a></nav>
+    <details class="menu"><summary>Menu</summary><nav aria-label="Mobile"><a href="/">Home</a><a href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">GitHub</a><a href="/app/">Open console</a></nav></details>
+  </div>
+</header>
+
+<div class="ghead"><div class="wrap">
+  <p class="kicker">User guide · version 1.1</p>
+  <h1>Everything you need to run GuardianAngel</h1>
+  <p class="lede">Install it from GitHub, sign in, connect your models and repositories, decide who may use AI and how much, then let the crew work. Sections are short and in the order you'll need them.</p>
+</div></div>
+
+<div class="wrap gbody">
+<nav class="toc" aria-label="Guide contents">
+  <b>Get started</b>
+  <a href="#overview">Overview</a><a href="#install">Install from GitHub</a><a href="#docker">Deploy with Docker</a><a href="#cloud">AWS, Azure &amp; Google Cloud</a><a href="#kubernetes">Kubernetes</a><a href="#cloudflare">Deploy on Cloudflare</a><a href="#first-run">First sign-in</a>
+  <b>Keys &amp; access</b>
+  <a href="#keystore">Encryption &amp; key slots</a><a href="#sso">Single sign-on</a><a href="#register">Self-registration &amp; email</a><a href="#roles">Users, roles &amp; teams</a><a href="#security-policy">Security policy</a>
+  <b>AI gateway</b>
+  <a href="#models">Connect AI models</a><a href="#keys">Keys &amp; the gateway</a><a href="#budgets">Budgets</a><a href="#portal">My usage &amp; budget requests</a><a href="#privacy">Privacy guardrails</a><a href="#guardrails">Custom guardrails</a><a href="#mcp">MCP tools</a><a href="#agents">Agents &amp; skills</a>
+  <b>Security crew</b>
+  <a href="#protect">Protect repositories</a><a href="#results">Read a crew run</a><a href="#legacy">Legacy apps</a><a href="#webhooks">Webhooks</a><a href="#policy">Policy settings</a>
+  <b>Operate</b>
+  <a href="#audit">Audit &amp; cryptography</a><a href="#backups">Backups &amp; restore</a><a href="#upgrade">Upgrades</a><a href="#troubleshoot">Troubleshooting</a><a href="#limits">Limits</a><a href="#contribute">Contribute</a>
+</nav>
+
+<article class="doc">
+<section id="overview">
+  <h2>Overview</h2>
+  <p>GuardianAngel is one open-source app with four parts that share a console, a policy and a signed audit log.</p>
+  <ul>
+    <li><strong>Governed AI access.</strong> Single sign-on, users and teams, stacked budgets, custom guardrails, a usage portal for every person and an approval flow for more budget.</li>
+    <li><strong>AI gateway.</strong> One OpenAI-compatible endpoint for every model provider, with privacy guardrails and automatic fallback.</li>
+    <li><strong>MCP and agent control plane.</strong> Approve MCP tools one by one, pin them, and give agents only what they need.</li>
+    <li><strong>Security crew.</strong> Six agents scan your repositories, fix what they can safely, prove nothing broke, and open a pull or merge request.</li>
+  </ul>
+  <p>Addresses: the home page is <code>/</code>, this guide is <code>/guide/</code> and the console is <code>/app/</code>. The gateway API is at <code>/v1</code> and the MCP endpoint at <code>/mcp</code>.</p>
+</section>
+
+<section id="install">
+  <h2>Install from GitHub</h2>
+  <p>The source lives at <a href="https://github.com/vvipinthomas/GuardianAngel">github.com/vvipinthomas/GuardianAngel</a>. You need <strong>Git</strong> and <strong>Docker</strong> (Docker Desktop on Windows or macOS, Docker Engine with the Compose plugin on Linux).</p>
+<pre><code>git clone https://github.com/vvipinthomas/GuardianAngel.git
+cd GuardianAngel
+docker compose up -d --build</code></pre>
+  <p>Then get the one-time bootstrap token from the log and open <code>http://localhost:4000/app/</code>:</p>
+<pre><code># macOS / Linux
+docker compose logs guardianangel | grep -A2 "bootstrap token"
+# Windows PowerShell
+docker compose logs guardianangel | Select-String "bootstrap token" -Context 0,2</code></pre>
+  <div class="note"><p><strong>There is no secret to create.</strong> On first start GuardianAngel generates its post-quantum keys and an auto-unlock key on the separate <code>ga-keyring</code> volume. Afterwards, create a recovery kit under <strong>Trust → Encryption</strong> (see <a href="#keystore">key slots</a>).</p></div>
+  <h3>Without Docker (development)</h3>
+<pre><code># Node.js 22.13 or newer
+npm ci
+npm start          # data in ./data, auto-unlock key in ./keyring
+npm test           # end-to-end suite (needs git; scanners are optional)</code></pre>
+  <p>The scanners (Semgrep, Trivy, Gitleaks, OSV-Scanner) are bundled in the Docker image. Running outside Docker, the crew uses its built-in engines plus whichever scanners are on your <code>PATH</code>.</p>
+  <h3>Verify what you run</h3>
+  <ul>
+    <li>Check out a release tag rather than <code>main</code> for production: <code>git checkout v1.1.0</code>.</li>
+    <li>Every pull request and release runs the full end-to-end suite and Semgrep, Gitleaks, Trivy and OSV scans in GitHub Actions; the results are public on the repository's Actions tab.</li>
+  </ul>
+</section>
+
+<section id="docker">
+  <h2>Deploy with Docker</h2>
+  <p>Use this for a single server, on-prem legacy code, air-gapped networks, or storage on your own disk.</p>
+<pre><code>docker compose up -d --build</code></pre>
+  <ul>
+    <li>Two volumes: <code>ga-data</code> (database and sealed keystore) and <code>ga-keyring</code> (the auto-unlock key). Keep them on different disks or back them up separately; a copy of <code>ga-data</code> alone cannot be opened.</li>
+    <li>The port is bound to <code>127.0.0.1:4000</code>. For remote access put TLS in front: <code>deploy/docker-compose.tls.yml</code> adds Caddy with automatic Let's Encrypt certificates. Then set <code>GA_PUBLIC_URL</code> and <code>GA_ALLOWED_HOSTS</code>.</li>
+    <li>The container runs as a non-root user with a read-only filesystem, all Linux capabilities dropped and <code>no-new-privileges</code>.</li>
+    <li>To scan folders on the host, uncomment the <code>/repos</code> volume and add them as local repositories.</li>
+    <li>The image includes Node.js. For Java, .NET, Go or Python test suites, extend it: <code>FROM guardianangel:latest</code> then <code>RUN apt-get install -y maven openjdk-17-jdk</code>.</li>
+  </ul>
+<pre><code># With your own domain and automatic HTTPS
+export GA_DOMAIN=ai.example.com GA_PUBLIC_URL=https://ai.example.com GA_ALLOWED_HOSTS=ai.example.com
+docker compose -f docker-compose.yml -f deploy/docker-compose.tls.yml up -d --build</code></pre>
+</section>
+
+<section id="cloud">
+  <h2>AWS, Azure and Google Cloud</h2>
+  <p>The recommended cloud setup is the same everywhere: one small Linux VM (2 vCPU, 8 GB RAM is plenty to start), a managed disk for the data, Caddy for HTTPS, and the root key wrapped by the cloud's own KMS through the VM's identity. Nothing secret is stored on the VM or in its user data.</p>
+  <ol>
+    <li>Create a KMS key and a VM identity that may encrypt and decrypt with it.</li>
+    <li>Create the VM with <code>deploy/cloud-init.yaml</code> as user data. It installs Docker, clones the repository at a release tag, and starts GuardianAngel behind Caddy.</li>
+    <li>Point your DNS name at the VM, open ports 80 and 443 only, then sign in and add the KMS slot under <strong>Trust → Encryption</strong>. Remove the auto-unlock slot afterwards if you want the KMS to be the only unattended way in.</li>
+  </ol>
+  <div class="tbl"><table class="stack"><thead><tr><th>Cloud</th><th>Key</th><th>Identity</th><th>Step-by-step</th></tr></thead><tbody>
+    <tr><td>AWS</td><td>KMS symmetric key</td><td>EC2 instance profile (IMDSv2)</td><td><code>deploy/aws/README.md</code></td></tr>
+    <tr><td>Azure</td><td>Key Vault RSA key</td><td>VM system-assigned managed identity</td><td><code>deploy/azure/README.md</code></td></tr>
+    <tr><td>Google Cloud</td><td>Cloud KMS key</td><td>Attached service account</td><td><code>deploy/gcp/README.md</code></td></tr>
+  </tbody></table></div>
+  <p>Each guide uses the cloud's own CLI (<code>aws</code>, <code>az</code>, <code>gcloud</code>) and grants only the two permissions needed: wrap and unwrap with one key.</p>
+  <div class="note warn"><p>GuardianAngel stores its database in SQLite. Use a block disk (EBS, Azure Managed Disk, Persistent Disk). Don't put <code>/data</code> on a network file share (EFS, Azure Files, Filestore): SQLite's locking is not safe there.</p></div>
+</section>
+
+<section id="kubernetes">
+  <h2>Kubernetes (EKS, AKS, GKE)</h2>
+  <p><code>deploy/kubernetes/guardianangel.yaml</code> is a hardened single-replica StatefulSet: non-root, read-only root filesystem, no privilege escalation, seccomp <code>RuntimeDefault</code>, a <code>ReadWriteOnce</code> volume and a NetworkPolicy. Build and push the image to your registry, set it in the manifest, then:</p>
+<pre><code>kubectl create namespace guardianangel
+kubectl apply -n guardianangel -f deploy/kubernetes/guardianangel.yaml</code></pre>
+  <p>Bind the service account to your cloud identity (EKS IRSA or Pod Identity, AKS Workload Identity, GKE Workload Identity) and add a KMS slot. GuardianAngel reads the standard environment variables those integrations inject. Run exactly one replica: the database is local to the pod.</p>
+</section>
+
+<section id="cloudflare">
+  <h2>Deploy on Cloudflare</h2>
+  <p>The public pages are served by a Cloudflare Worker from the edge. The GuardianAngel server runs in one Cloudflare Container, controlled by a Durable Object. State is backed up to an R2 bucket.</p>
+  <h3>You need</h3>
+  <ul>
+    <li>A Cloudflare account on the Workers Paid plan (Containers are not on the free plan).</li>
+    <li>Node.js 22 or newer, and Docker running on the machine you deploy from: Wrangler builds the image locally and pushes it to Cloudflare's registry.</li>
+  </ul>
+  <h3>Steps</h3>
+  <ol>
+    <li>Clone and install: <pre><code>git clone https://github.com/vvipinthomas/GuardianAngel.git
+cd GuardianAngel
+npm ci</code></pre></li>
+    <li>Log in, create the R2 bucket and generate the two secrets: <pre><code>npm run cf:setup</code></pre>It prints <code>GA_MASTER_SECRET</code> and <code>GA_BOOTSTRAP_TOKEN</code> once and stores them as Worker secrets. Containers on Cloudflare have no persistent disk for an auto key, so here the master secret is the unattended key slot.</li>
+    <li>Open <code>wrangler.jsonc</code> and set <code>GA_PUBLIC_URL</code> to the address people will use.</li>
+    <li>Deploy: <pre><code>npm run cf:deploy</code></pre>The first deploy takes several minutes while Cloudflare provisions the image.</li>
+    <li>Open <code>/app/</code>, paste the bootstrap token, then create a recovery kit under <strong>Trust → Encryption</strong>.</li>
+  </ol>
+  <h3>How state survives restarts</h3>
+  <p>Every five minutes, if anything changed, the Durable Object copies a consistent snapshot of the database and the sealed keystore to R2, plus one copy per day for 30 days. A fresh container restores that backup before serving any request. In the worst case you lose up to five minutes of changes.</p>
+</section>
+
+<section id="first-run">
+  <h2>First sign-in</h2>
+  <ol>
+    <li>Open <code>/app/</code>. On a new install you'll see <strong>First-run setup</strong>.</li>
+    <li>Paste the bootstrap token (from the log, or <code>GA_BOOTSTRAP_TOKEN</code> on managed platforms), and enter the admin email and a password of at least 12 characters. The token works once.</li>
+    <li>Sign in and scan the QR code with an authenticator app (Microsoft Authenticator, Google Authenticator, 1Password, Authy). Admins always need MFA.</li>
+    <li>Go to <strong>Trust → Encryption</strong> and <strong>create a recovery kit</strong>. Store it offline.</li>
+  </ol>
+  <p>There are no default accounts. Lockout after failed sign-ins is set in the <a href="#security-policy">security policy</a>.</p>
+</section>
+
+<section id="keystore">
+  <h2>Encryption and key slots</h2>
+  <p>Every stored secret (provider API keys, forge tokens, SSO client secrets, the SMTP password, MFA seeds) is sealed with post-quantum keys. Those keys are sealed under one random root key, and <strong>key slots</strong> are independent ways to unlock it. Any one slot is enough, so add a second before you remove one.</p>
+  <div class="tbl"><table class="stack"><thead><tr><th>Slot</th><th>Unlocks</th><th>Use it for</th></tr></thead><tbody>
+    <tr><td>Auto-unlock key</td><td>Unattended, from a key file on the <code>ga-keyring</code> volume</td><td>Docker and on-prem (the default)</td></tr>
+    <tr><td>Azure Key Vault / AWS KMS / Google Cloud KMS</td><td>Unattended, through the workload's cloud identity</td><td>Cloud deployments: the key never leaves the KMS</td></tr>
+    <tr><td>Environment secret</td><td>Unattended, from <code>GA_MASTER_SECRET</code> in a secret store</td><td>Cloudflare, Kubernetes secrets, older installs</td></tr>
+    <tr><td>Admin passphrase</td><td>Typed into the unlock screen after a restart</td><td>High-security sites that accept manual unlocks</td></tr>
+    <tr><td>Recovery kit</td><td>Typed into the unlock screen, or used to open a backup elsewhere</td><td>Disaster recovery: every install should have one</td></tr>
+  </tbody></table></div>
+  <p>If no unattended slot works at start-up, GuardianAngel starts <strong>locked</strong>: it serves only an unlock page until someone enters a passphrase or the recovery code. Attempts are rate-limited, and nothing that needs keys or data is reachable while locked.</p>
+  <h3>Manage slots from the command line</h3>
+  <p>For headless servers, stop GuardianAngel and use <code>scripts/keys.mjs</code>. Changes are written to the signed audit log.</p>
+<pre><code>docker compose stop
+docker compose run --rm guardianangel node scripts/keys.mjs status
+docker compose run --rm guardianangel node scripts/keys.mjs add-kms aws-kms arn:aws:kms:us-east-1:111122223333:key/…
+docker compose run --rm guardianangel node scripts/keys.mjs add-recovery
+docker compose start</code></pre>
+  <h3>Moving off GA_MASTER_SECRET</h3>
+  <p>Installs from version 1.0 migrate automatically the first time they start with their old secret: it becomes an "environment" slot. Add an auto, KMS or passphrase slot, then remove the environment slot. Removing it also deletes the pre-migration backup file, so the old secret no longer opens anything.</p>
+</section>
+
+<section id="sso">
+  <h2>Single sign-on</h2>
+  <p><strong>Access → Sign-in → Add Microsoft Entra ID</strong> or <strong>Add OpenID Connect provider</strong> (Okta, Google Workspace, Auth0, Keycloak, Ping, JumpCloud). The page shows the redirect URI to register: <code>https://YOUR-HOST/api/sso/callback</code>.</p>
+  <h3>Microsoft Entra ID</h3>
+  <ol>
+    <li>Entra admin center → <strong>App registrations → New registration</strong>. Platform <em>Web</em>, redirect URI as shown in GuardianAngel.</li>
+    <li><strong>Certificates &amp; secrets → New client secret.</strong> Copy the value.</li>
+    <li>For group-based roles, open <strong>Token configuration → Add groups claim</strong>.</li>
+    <li>In GuardianAngel enter the directory (tenant) ID, the application (client) ID and the secret. Optionally map groups to roles, one per line: <code>&lt;group-object-id&gt;=admin</code>.</li>
+  </ol>
+  <p>Sign-in uses the authorization-code flow with PKCE, a single-use state bound to the browser, a nonce, and full ID-token validation (signature against the provider's published keys, issuer, audience, expiry). A multi-tenant Entra app must list allowed email domains.</p>
+  <ul>
+    <li><strong>New users</strong> are created on first sign-in with the new-user defaults (role, team, budget), unless you turn that off.</li>
+    <li><strong>Existing accounts</strong> with the same email are linked on first SSO sign-in. A different identity can never take over a linked account.</li>
+    <li><strong>MFA:</strong> by default the provider's MFA is trusted (enforce it there, for example with Entra Conditional Access). Untick "Trust the provider's MFA" to also require GuardianAngel's own code.</li>
+    <li>Disabled users can't sign in by any method, and their keys stop working.</li>
+  </ul>
+</section>
+
+<section id="register">
+  <h2>Self-registration and email</h2>
+  <p><strong>Access → Sign-in → Email (SMTP)</strong>: enter your mail server or relay (Microsoft 365, Google Workspace, SendGrid, Amazon SES…) and press <strong>Send test</strong>. The password is sealed. Email is used for verification links, password resets and budget-request notices.</p>
+  <p><strong>Self-registration</strong> adds "Create an account" to the sign-in page. Choose email verification, admin approval, or both (one is required). Limit it to your email domains. New accounts start as developer or auditor, never admin.</p>
+  <p>Replies never reveal whether an address already has an account. Links work once: verification links expire after 24 hours and reset links after one hour. Pending registrations appear under <strong>Access → Users</strong> with Approve and Reject.</p>
+</section>
+
+<section id="roles">
+  <h2>Users, roles and teams</h2>
+  <div class="tbl"><table class="stack"><thead><tr><th>Role</th><th>Can</th></tr></thead><tbody>
+    <tr><td>Admin</td><td>Everything, including users, sign-in, security policy, key slots and backups. MFA required.</td></tr>
+    <tr><td>Security</td><td>Providers, routes, keys, teams, guardrails, MCP tools, agents and repositories; approve budget requests; kill switch</td></tr>
+    <tr><td>Developer</td><td>Create own keys (budget cap set in the policy), run agents and protection jobs, see My usage</td></tr>
+    <tr><td>Auditor</td><td>Read-only, including the audit log</td></tr>
+  </tbody></table></div>
+  <p><strong>Access → Users</strong>: add, edit role, team, budget and allowed models; disable; reset password or MFA; unlock; delete. Disabling signs the person out and stops all their keys. Deleting revokes their keys. You can't demote or delete yourself or the last admin.</p>
+  <p><strong>Access → Teams</strong>: a shared budget, a model allow-list and extra guardrail rules. Each person belongs to at most one team; a key without a team uses its owner's team.</p>
+</section>
+
+<section id="security-policy">
+  <h2>Security policy</h2>
+  <p><strong>Trust → Security policy</strong> (admins). Values can only be made stricter than safe minimums.</p>
+  <div class="tbl"><table class="stack"><thead><tr><th>Setting</th><th>Default</th></tr></thead><tbody>
+    <tr><td>Minimum password length</td><td>12 (12–128)</td></tr>
+    <tr><td>Session length</td><td>8 hours (1–24)</td></tr>
+    <tr><td>Lockout</td><td>5 failed sign-ins → 15 minutes</td></tr>
+    <tr><td>MFA for every role</td><td>off (admins always)</td></tr>
+    <tr><td>Maximum key lifetime</td><td>no limit</td></tr>
+    <tr><td>Developer key budget cap</td><td>$50</td></tr>
+    <tr><td>Gateway IP allow-list (<code>/v1</code>, <code>/mcp</code>)</td><td>any</td></tr>
+    <tr><td>Maximum prompt size</td><td>no limit</td></tr>
+  </tbody></table></div>
+  <p>Behind Docker port mapping or a reverse proxy, set <code>GA_TRUST_PROXY=1</code> so the allow-list sees real client addresses, and test it from a client before relying on it.</p>
+</section>
+
+<section id="models">
+  <h2>Connect AI models</h2>
+  <h3>1. Add a provider</h3>
+  <p><strong>Gateway → Providers → Add provider.</strong> Pick the type: OpenAI, Anthropic, Google Gemini, Azure OpenAI, AWS Bedrock, Groq, Mistral, DeepSeek, xAI, Together, Fireworks, OpenRouter, Cerebras, Perplexity, Ollama, LM Studio, vLLM or "Any OpenAI-compatible". Paste the API key. It is sealed and never shown again.</p>
+  <ul>
+    <li><strong>Azure:</strong> set the base URL to your resource and the API version; the "upstream model" is your deployment name.</li>
+    <li><strong>Bedrock:</strong> enter the key as <code>ACCESS_KEY:SECRET_KEY</code>, with <code>:SESSION_TOKEN</code> if needed.</li>
+    <li><strong>Local models:</strong> Ollama and LM Studio default to <code>host.docker.internal</code>.</li>
+    <li>Tick <strong>Contracted zero data retention</strong> only if your contract says so, and set the data region (for example <code>ca</code>, <code>us</code>, <code>eu</code>).</li>
+  </ul>
+  <h3>2. Add routes</h3>
+  <p><strong>Gateway → Routes → Add route.</strong> An alias is the model name your apps send, for example <code>smart</code>. Add two or more routes with the same alias: lower order is tried first, and a 429, a 5xx or a timeout moves on to the next. Enter prices per million tokens for spend tracking; GuardianAngel doesn't guess prices.</p>
+</section>
+
+<section id="keys">
+  <h2>Keys and the gateway</h2>
+  <p><strong>Gateway → Keys → Create key.</strong> Choose the owner and team, a guardrail profile and opt-in rules, allowed models, allowed MCP tools, a budget and its period, rate limits and an expiry. The key (<code>sk-ga-…</code>) is shown once; only its hash is stored. Approvers can edit keys later.</p>
+<pre><code># Python
+from openai import OpenAI
+client = OpenAI(base_url="https://YOUR-HOST/v1", api_key="sk-ga-…")
+r = client.chat.completions.create(model="smart", messages=[{"role": "user", "content": "Hello"}])</code></pre>
+<pre><code>curl https://YOUR-HOST/v1/chat/completions \
+  -H "Authorization: Bearer sk-ga-…" -H "Content-Type: application/json" \
+  -d '{"model":"smart","messages":[{"role":"user","content":"Hello"}]}'</code></pre>
+  <p>Streaming, tool calling and <code>/v1/embeddings</code> are supported. Each JSON reply includes a <code>guardianangel</code> object with the provider, the cost, items kept private and any guardrail rules that matched.</p>
+  <h3>What the errors mean</h3>
+  <div class="tbl"><table class="stack"><thead><tr><th>Status</th><th>Meaning</th></tr></thead><tbody>
+    <tr><td>400</td><td>Blocked by a guardrail: credentials, prompt injection or a custom rule (the message names it)</td></tr>
+    <tr><td>401</td><td>Missing, wrong, revoked or expired key, or the owner is disabled</td></tr>
+    <tr><td>402</td><td>A budget is exhausted: the message says whether it is the key's, the user's or the team's</td></tr>
+    <tr><td>403</td><td>Model not allowed for the key, user or team; or the caller's IP is not on the allow-list</td></tr>
+    <tr><td>413</td><td>Prompt longer than the policy allows</td></tr>
+    <tr><td>429</td><td>Requests or tokens per minute exceeded</td></tr>
+    <tr><td>502</td><td>Every deployment for the alias failed</td></tr>
+    <tr><td>503</td><td>The server is locked and waiting for an unlock</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="budgets">
+  <h2>Budgets</h2>
+  <p>Budgets exist at three levels, each optional, each either a total or resetting daily, weekly (Monday) or monthly, in UTC:</p>
+  <ul>
+    <li><strong>Key</strong> (Gateway → Keys), <strong>user</strong> (Access → Users) and <strong>team</strong> (Access → Teams).</li>
+    <li>A request must fit every level that has a budget. Model allow-lists stack the same way.</li>
+    <li>Spend is recorded per request in a ledger, so counters are always rebuilt correctly when a period rolls over or changes.</li>
+    <li><strong>Gateway → Spend</strong> breaks cost down by model, key, user and team.</li>
+  </ul>
+  <p>Budgets are checked before each request, so the request that crosses a limit completes and the next one is refused.</p>
+</section>
+
+<section id="portal">
+  <h2>My usage and budget requests</h2>
+  <p>Everyone has <strong>My usage</strong>: their remaining budget, their team's, spend this period with a projection at their last-7-day pace, a warning if the budget will run out before it resets, a 30-day daily spend chart (with a table view), usage by model, their keys and their latest activity.</p>
+  <p><strong>Request more budget</strong> asks for a new amount on their own budget, their team's or one of their keys, with a reason. Admins and security approvers are notified by email and see the queue under <strong>Access → Requests</strong> (a badge shows how many are waiting). They approve, approve a smaller amount, or deny with a reason. Nobody can decide their own request, decisions are final, and every step is audited.</p>
+</section>
+
+<section id="privacy">
+  <h2>Privacy guardrails</h2>
+  <div class="tbl"><table class="stack"><thead><tr><th>Profile</th><th>Personal data</th><th>Credentials</th><th>Prompt injection</th></tr></thead><tbody>
+    <tr><td>Strict</td><td>Replaced with placeholders, restored in the reply</td><td>Request blocked</td><td>Request blocked</td></tr>
+    <tr><td>Balanced</td><td>Replaced with placeholders, restored</td><td>Redacted</td><td>Flagged</td></tr>
+    <tr><td>Observe</td><td>Logged only</td><td>Redacted</td><td>Flagged</td></tr>
+  </tbody></table></div>
+  <p>Personal data detected: email addresses, phone numbers, card numbers (Luhn-checked), Canadian SINs, US SSNs, IBANs and IP addresses. Credentials detected: AWS, GitHub, GitLab, OpenAI, Anthropic, Slack and GuardianAngel keys, private keys and JWTs. For stricter routing, turn on "Requests containing PII may only go to zero-retention or local models" under <strong>Trust → Policy</strong>.</p>
+</section>
+
+<section id="guardrails">
+  <h2>Custom guardrails</h2>
+  <p><strong>Gateway → Guardrails → Add rule.</strong> A rule matches <strong>keywords</strong> (whole words, any case) or a <strong>regular expression</strong>, and either <strong>blocks</strong>, <strong>redacts</strong> (<code>⟦REDACTED:rule⟧</code>) or <strong>flags</strong>. It checks prompts, model replies, or both.</p>
+  <ul>
+    <li><strong>Always-on</strong> rules apply to every key. <strong>Opt-in</strong> rules apply only to keys or teams that select them.</li>
+    <li>Custom rules run before the built-in PII and credential handling, so they see the original text.</li>
+    <li>In a streamed reply, a blocking rule ends the stream where the match is detected (<code>finish_reason: content_filter</code>); text already sent stays with the caller.</li>
+    <li>The <strong>Test the guardrails</strong> box shows exactly what a text would trigger without calling any model. The table shows each rule's hits over 30 days.</li>
+  </ul>
+</section>
+
+<section id="mcp">
+  <h2>MCP tools</h2>
+  <ol>
+    <li><strong>MCP → Register server.</strong> Enter a name, the Streamable HTTP URL and an optional bearer token. GuardianAngel connects and lists the tools.</li>
+    <li>New tools start as <em>pending</em>. Tools with warning signs start <em>quarantined</em>: hidden characters, instructions aimed at the model, references to SSH keys or <code>.env</code> files, or external URLs.</li>
+    <li>Read each description, then choose <strong>Approve</strong> or <strong>Block</strong>. Approval pins the tool's fingerprint.</li>
+    <li>If an approved tool's description or schema changes, it is quarantined and disappears from clients until approved again.</li>
+  </ol>
+  <p>Point any MCP client at <code>https://YOUR-HOST/mcp</code> with <code>Authorization: Bearer sk-ga-…</code>. Local (stdio) MCP servers are never launched by GuardianAngel; run them behind an HTTP bridge.</p>
+</section>
+
+<section id="agents">
+  <h2>Agents and skills</h2>
+  <p>Set a <strong>default agent model</strong> under <strong>Trust → Policy</strong>. <strong>Crew</strong> lists the six built-in agents and any you create: a model alias, instructions, SKILL.md skills, allowed MCP tools, maximum steps and a budget. Every model call goes through the gateway's guardrails and budgets. The <strong>kill switch</strong> stops all agents and blocks new remediation jobs.</p>
+</section>
+
+<section id="protect">
+  <h2>Protect repositories</h2>
+  <ul>
+    <li><strong>GitHub</strong> fine-grained token: Contents read and write, Pull requests read and write, Metadata read; Webhooks read and write to install webhooks. GitHub Enterprise Server: API URL <code>https://HOST/api/v3</code>.</li>
+    <li><strong>GitLab</strong>: an access token with the <code>api</code> scope and at least the Developer role. Self-managed: <code>https://HOST/api/v4</code>.</li>
+  </ul>
+  <ol>
+    <li><strong>Protect → Connect GitHub / GitLab</strong>, paste the token and press <strong>Find repositories</strong>.</li>
+    <li>Tick the ones you want and press <strong>Import selected</strong>.</li>
+    <li>Each row has <strong>Protect</strong> (find, fix, verify, PR), <strong>Scan only</strong>, and <strong>⋯</strong> for commands, branch, token, webhooks and removal.</li>
+    <li>For code that isn't on GitHub or GitLab, use <strong>Add local folder</strong>; the fix arrives as a downloadable patch.</li>
+  </ol>
+</section>
+
+<section id="results">
+  <h2>Read a crew run</h2>
+  <figure><img src="/img/crew-run.png" alt="A crew run page: agents across the top, live log, what the crew learned, and findings with outcomes." width="1440" height="1480" loading="lazy"><figcaption>A real run: a dependency fixed, an upgrade withheld because a test broke, and a code patch verified.</figcaption></figure>
+  <ul>
+    <li><strong>Findings outcomes:</strong> <span class="chip ok">fixed</span> verified and included; <span class="chip high">withheld</span> broke something, with the reason; <span class="chip">needs human</span> such as a secret to rotate or a major upgrade; <span class="chip">open</span> below your minimum risk.</li>
+    <li>Dependency upgrades use the lowest version that clears every advisory in the same major line, and skip releases npm marks as deprecated.</li>
+    <li>The PR body has the fixes table, before and after test results and what still needs a person. Merging is always yours. The full report is signed with ML-DSA-65.</li>
+  </ul>
+</section>
+
+<section id="legacy">
+  <h2>Legacy apps</h2>
+  <p>When Scout finds end-of-life signals (Java 5–8, Python 2, old Node, .NET Framework, AngularJS, Log4j 1.x, Struts 1, COBOL, WebForms, JSP) or few tests, the run switches to <strong>legacy-safe</strong> mode: same-major upgrades only, transitive pins instead of lockfile surgery, and routes and exports must be unchanged after every fix. Where no safe fix exists, the advisory names a compensating control.</p>
+</section>
+
+<section id="webhooks">
+  <h2>Webhooks</h2>
+  <p>A push to the default branch starts a full run; a pull or merge request starts a scan only. Make sure <code>GA_PUBLIC_URL</code> is reachable, then choose <strong>⋯ → Install webhook</strong>. Signatures are verified (GitHub HMAC-SHA256, GitLab secret token), and GuardianAngel ignores its own commits.</p>
+</section>
+
+<section id="policy">
+  <h2>Policy settings</h2>
+  <div class="tbl"><table class="stack"><thead><tr><th>Setting</th><th>Default</th><th>Effect</th></tr></thead><tbody>
+    <tr><td>Default agent model alias</td><td>empty</td><td>Turns on AI code patches, triage briefs and custom agents</td></tr>
+    <tr><td>Routing</td><td>Ordered</td><td>Ordered with fallback, or cheapest first</td></tr>
+    <tr><td>PII only to zero-retention or local</td><td>off</td><td>Filters deployments for requests that contained personal data</td></tr>
+    <tr><td>Allowed data regions</td><td>any</td><td>Only providers tagged with these regions</td></tr>
+    <tr><td>Parallel remediation jobs</td><td>2</td><td>Repositories processed at once</td></tr>
+    <tr><td>Minimum risk to auto-fix</td><td>10</td><td>Findings below this score are reported, not fixed</td></tr>
+    <tr><td>Open PRs/MRs automatically</td><td>on</td><td>Off produces patches only</td></tr>
+    <tr><td>Auto-approve clean MCP tools</td><td>off</td><td>Skips manual approval for tools with no warnings</td></tr>
+    <tr><td>Require HTTPS for MCP</td><td>off</td><td>Refuses plain-HTTP MCP servers</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="audit">
+  <h2>Audit and cryptography</h2>
+  <ul>
+    <li><strong>Trust → Audit log</strong> lists every sign-in, SSO event, setting change, key, budget decision, guardrail change, key-slot change, tool approval, agent run and job.</li>
+    <li>Each entry is chained to the previous one with SHA-256 and signed with ML-DSA-65 (FIPS 204). The <strong>Audit chain</strong> panel re-verifies the whole chain.</li>
+    <li>Secrets at rest use ML-KEM-768 (FIPS 203) combined with X25519, HKDF-SHA-256 and AES-256-GCM.</li>
+  </ul>
+</section>
+
+<section id="backups">
+  <h2>Backups and restore</h2>
+  <ul>
+    <li><strong>Any install:</strong> <strong>Trust → Download backup</strong> (admins). It holds the sealed keystore and a consistent database copy, but deliberately not the auto-unlock key.</li>
+    <li><strong>Cloudflare:</strong> automatic to R2 every five minutes, plus daily copies for 30 days.</li>
+  </ul>
+<pre><code>docker compose stop
+node scripts/restore.mjs guardianangel-backup-2026-12-09.json ./restore-data
+# copy ./restore-data/* into the ga-data volume, then:
+docker compose start      # unlock with the recovery code if no other slot works here</code></pre>
+  <p>A backup opens with any of its slots: the recovery code, an admin passphrase, the same cloud KMS key, or the same <code>GA_MASTER_SECRET</code>.</p>
+</section>
+
+<section id="upgrade">
+  <h2>Upgrades</h2>
+<pre><code>git fetch --tags
+git checkout v1.1.0          # the release you want
+docker compose up -d --build</code></pre>
+  <p>Database changes are additive and applied at start-up. Download a backup first. Read the release notes on GitHub for anything that needs your attention.</p>
+</section>
+
+<section id="troubleshoot">
+  <h2>Troubleshooting</h2>
+  <div class="tbl"><table class="stack"><thead><tr><th>Symptom</th><th>Fix</th></tr></thead><tbody>
+    <tr><td>"GuardianAngel is locked"</td><td>No unattended slot worked. Enter a passphrase or the recovery code on the unlock page; the server log lists why each slot failed (for example, missing KMS permission).</td></tr>
+    <tr><td>"Misdirected request: unknown Host header"</td><td>Add your hostname to <code>GA_ALLOWED_HOSTS</code>.</td></tr>
+    <tr><td>SSO says "Sign-in must finish in the same browser"</td><td>The sign-in was started in another browser or took over 10 minutes. Start again.</td></tr>
+    <tr><td>SSO redirect URI rejected</td><td>Identity providers need https outside localhost: put TLS in front and set <code>GA_PUBLIC_URL</code>.</td></tr>
+    <tr><td>No verification or reset emails</td><td>Use <strong>Send test</strong> under Access → Sign-in; failures are written to the audit log as <code>mail.failed</code>.</td></tr>
+    <tr><td>402 for a user who still has budget</td><td>Their team or key budget is used up; the error names which.</td></tr>
+    <tr><td>Scan finds no dependency advisories</td><td>The container needs to reach <code>api.osv.dev</code>, or set <code>GA_OSV_URL</code> to your mirror.</td></tr>
+    <tr><td>Baseline shows 0 tests</td><td>Set the real install and test commands under <strong>⋯</strong>.</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="limits">
+  <h2>Limits</h2>
+  <ul>
+    <li>About 20 built-in provider types plus any OpenAI-compatible endpoint. Bedrock streaming returns one chunk; embeddings need an OpenAI-compatible provider.</li>
+    <li>SSO is OpenID Connect; SAML-only providers need an OIDC bridge (most, including Entra, Okta and Google, speak OIDC).</li>
+    <li>One team per user. One running instance per database (no horizontal scaling yet).</li>
+    <li>Automatic dependency edits: npm, PyPI requirements, Maven, Gradle, NuGet. AI patches touch one file and at most 80 lines.</li>
+    <li>A repository's own tests are code you choose to run. Run GuardianAngel where you're comfortable executing that code.</li>
+  </ul>
+</section>
+
+<section id="contribute">
+  <h2>Contribute</h2>
+  <p>GuardianAngel is Apache-2.0 and built in the open. Read <a href="https://github.com/vvipinthomas/GuardianAngel/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>, pick an issue labelled <em>good first issue</em>, and open a pull request. Report security issues privately through <a href="https://github.com/vvipinthomas/GuardianAngel/security/advisories/new">GitHub security advisories</a>, never in public issues.</p>
+</section>
+</article>
+</div>
+
+<footer class="foot"><div class="wrap cols">
+  <div><b>GuardianAngel</b><p class="small">Open-source, governed AI gateway, agent and MCP control plane, and self-healing security crew. Apache-2.0.</p></div>
+  <div><h4>Use</h4><ul><li><a href="/app/">Console</a></li><li><a href="/guide/">User guide</a></li></ul></div>
+  <div><h4>Product</h4><ul><li><a href="/#product">Features</a></li><li><a href="/#governance">Governance</a></li></ul></div>
+  <div><h4>Trust</h4><ul><li><a href="/#trust">Security design</a></li><li><a href="#audit">Audit</a></li></ul></div>
+  <div><h4>Community</h4><ul><li><a href="https://github.com/vvipinthomas/GuardianAngel">GitHub</a></li><li><a href="https://github.com/vvipinthomas/GuardianAngel/blob/main/CONTRIBUTING.md">Contributing</a></li></ul></div>
+</div></footer>
+<script src="/site.js"></script>
+</body>
+</html>

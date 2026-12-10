@@ -1,0 +1,131 @@
+# GuardianAngel offline Semgrep rules — used when the Semgrep registry is unreachable
+# (air-gapped installs). Small, high-signal set; the registry pack p/default is preferred.
+rules:
+  - id: ga-js-sql-concat
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: SQL query built with string concatenation/template — use parameterised queries (CWE-89).
+    metadata: { cwe: ["CWE-89"], impact: HIGH }
+    pattern-either:
+      - pattern: $DB.query("..." + $X, ...)
+      - pattern: $DB.query(`...${$X}...`, ...)
+      - pattern: $DB.execute("..." + $X, ...)
+      - pattern: $DB.execute(`...${$X}...`, ...)
+  - id: ga-js-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval/new Function on dynamic input enables code injection (CWE-95).
+    metadata: { cwe: ["CWE-95"], impact: HIGH }
+    pattern-either:
+      - pattern: eval($X)
+      - pattern: new Function(...)
+  - id: ga-js-child-process-exec
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: child_process.exec with a dynamic command string enables command injection — use execFile/spawn with an argument array (CWE-78).
+    metadata: { cwe: ["CWE-78"], impact: HIGH }
+    pattern-either:
+      - pattern: require('child_process').exec("..." + $X, ...)
+      - pattern: $CP.exec("..." + $X, ...)
+      - pattern: $CP.exec(`...${$X}...`, ...)
+      - pattern: $CP.execSync("..." + $X, ...)
+      - pattern: $CP.execSync(`...${$X}...`, ...)
+  - id: ga-js-tls-reject-unauthorized
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: TLS certificate verification disabled (CWE-295).
+    metadata: { cwe: ["CWE-295"], impact: MEDIUM }
+    pattern-either:
+      - pattern: "{..., rejectUnauthorized: false, ...}"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+  - id: ga-js-weak-hash-password
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: MD5/SHA1 is not suitable for passwords or integrity — use bcrypt/scrypt/argon2 or SHA-256+ (CWE-328).
+    metadata: { cwe: ["CWE-328"], impact: MEDIUM }
+    pattern-either:
+      - pattern: crypto.createHash("md5")
+      - pattern: crypto.createHash("sha1")
+  - id: ga-py-sql-format
+    languages: [python]
+    severity: ERROR
+    message: SQL built with string formatting — pass parameters to execute() (CWE-89).
+    metadata: { cwe: ["CWE-89"], impact: HIGH }
+    pattern-either:
+      - pattern: $C.execute("..." % $X)
+      - pattern: $C.execute("..." + $X)
+      - pattern: $C.execute(f"...")
+      - pattern: $C.execute("...".format(...))
+  - id: ga-py-yaml-load
+    languages: [python]
+    severity: ERROR
+    message: yaml.load without SafeLoader allows arbitrary object construction — use yaml.safe_load (CWE-502).
+    metadata: { cwe: ["CWE-502"], impact: HIGH }
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader)
+      - pattern-not: yaml.load(..., Loader=SafeLoader)
+  - id: ga-py-pickle
+    languages: [python]
+    severity: WARNING
+    message: pickle.loads on untrusted data enables code execution (CWE-502).
+    metadata: { cwe: ["CWE-502"], impact: HIGH }
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+  - id: ga-py-subprocess-shell
+    languages: [python]
+    severity: ERROR
+    message: subprocess with shell=True and dynamic input enables command injection (CWE-78).
+    metadata: { cwe: ["CWE-78"], impact: HIGH }
+    patterns:
+      - pattern: subprocess.$F(..., shell=True, ...)
+      - pattern-not: subprocess.$F("...", shell=True, ...)
+  - id: ga-py-requests-verify-false
+    languages: [python]
+    severity: WARNING
+    message: TLS verification disabled (CWE-295).
+    metadata: { cwe: ["CWE-295"], impact: MEDIUM }
+    pattern: requests.$M(..., verify=False, ...)
+  - id: ga-py-flask-debug
+    languages: [python]
+    severity: WARNING
+    message: Flask debug mode exposes an interactive debugger (CWE-489).
+    metadata: { cwe: ["CWE-489"], impact: MEDIUM }
+    pattern: $APP.run(..., debug=True, ...)
+  - id: ga-java-sql-concat
+    languages: [java]
+    severity: ERROR
+    message: SQL built by concatenation — use PreparedStatement parameters (CWE-89).
+    metadata: { cwe: ["CWE-89"], impact: HIGH }
+    pattern-either:
+      - pattern: (java.sql.Statement $S).executeQuery("..." + $X)
+      - pattern: (java.sql.Statement $S).execute("..." + $X)
+      - pattern: $S.createQuery("..." + $X)
+  - id: ga-java-runtime-exec
+    languages: [java]
+    severity: ERROR
+    message: Runtime.exec with concatenated input enables command injection (CWE-78).
+    metadata: { cwe: ["CWE-78"], impact: HIGH }
+    pattern: Runtime.getRuntime().exec("..." + $X)
+  - id: ga-java-deserialization
+    languages: [java]
+    severity: WARNING
+    message: Java native deserialization of untrusted data (CWE-502).
+    metadata: { cwe: ["CWE-502"], impact: HIGH }
+    pattern: (java.io.ObjectInputStream $O).readObject()
+  - id: ga-csharp-sql-concat
+    languages: [csharp]
+    severity: ERROR
+    message: SqlCommand built by concatenation — use SqlParameter (CWE-89).
+    metadata: { cwe: ["CWE-89"], impact: HIGH }
+    pattern: new SqlCommand("..." + $X, ...)
+  - id: ga-php-sql-concat
+    languages: [php]
+    severity: ERROR
+    message: SQL built from request input — use prepared statements (CWE-89).
+    metadata: { cwe: ["CWE-89"], impact: HIGH }
+    pattern-either:
+      - pattern: mysql_query("..." . $X)
+      - pattern: mysqli_query($C, "..." . $X)
+      - pattern: $DB->query("..." . $X)

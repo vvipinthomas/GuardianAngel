@@ -1,0 +1,29 @@
+services:
+  guardianangel:
+    build: .
+    image: guardianangel:latest
+    ports: ["127.0.0.1:4000:4000"]          # bind to localhost; put a TLS reverse proxy in front for remote access
+    environment:
+      GA_PUBLIC_URL: ${GA_PUBLIC_URL:-http://localhost:4000}
+      GA_ALLOWED_HOSTS: ${GA_ALLOWED_HOSTS:-localhost:4000,127.0.0.1:4000}
+      GA_KEYRING_DIR: /keyring             # auto-unlock key lives here — a different volume from the data
+      # No secret file is needed. Optional ways to unlock the keys instead of (or as well as) the auto key:
+      #   - Admin passphrase / recovery kit:   Trust → Encryption in the console
+      #   - Cloud KMS (Azure Key Vault, AWS KMS, Google Cloud KMS): Trust → Encryption, with workload identity
+      #   - GA_MASTER_SECRET from your platform's secret store (Kubernetes, Cloudflare, Docker swarm secrets)
+      # GA_OSV_URL: https://osv-mirror.internal                 # air-gapped: internal OSV mirror
+      # GA_SEMGREP_CONFIG: /app/src/harness/rules/ga-rules.yml  # air-gapped: offline rules only
+    volumes:
+      - ga-data:/data
+      - ga-keyring:/keyring                # back up separately from ga-data (or rely on the recovery kit)
+      # - /srv/legacy-code:/repos:ro       # local folders for on-prem / air-gapped repos
+    read_only: true
+    tmpfs: ["/tmp:size=2g", "/home/ga:size=1g"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    extra_hosts: ["host.docker.internal:host-gateway"]   # reach Ollama / LM Studio on the host
+    restart: unless-stopped
+
+volumes:
+  ga-data:
+  ga-keyring:

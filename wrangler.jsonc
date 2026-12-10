@@ -1,0 +1,39 @@
+// GuardianAngel — Cloudflare deployment (Worker + Static Assets + Container + Durable Object + R2).
+// Deploy:  npm run cf:setup   (once)  then  npm run cf:deploy
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "guardianangel",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-11-09",
+  "observability": { "enabled": true },
+
+  // Home page, user guide and console shell are served straight from the edge.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+
+  // The GuardianAngel server (gateway, MCP, agents, security crew) runs in one container.
+  "containers": [
+    {
+      "class_name": "GuardianAngel",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile" } }
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "GA", "class_name": "GuardianAngel" }] },
+  "exports": { "GuardianAngel": { "type": "durable-object", "storage": "sqlite" } },
+
+  // Durable state: consistent SQLite copy + sealed key file, every 5 minutes when changed, plus 30 daily copies.
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "guardianangel-state" }],
+
+  "vars": {
+    // Set to your workers.dev URL or custom domain (used for webhooks, secure cookies and HSTS).
+    "GA_PUBLIC_URL": "",
+    // lite | standard-1 | standard-2 | standard-3 | standard-4 — scanners and test suites need standard-2 or more.
+    "GA_INSTANCE": "standard-2"
+  },
+  "secrets": { "required": ["GA_MASTER_SECRET", "GA_BOOTSTRAP_TOKEN"] }
+}

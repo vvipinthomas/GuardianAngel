@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an improvement
+labels: [enhancement, triage]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: The problem, description: "Who has it, and what do they do today?" }
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes: { label: Proposed solution }
+  - type: textarea
+    id: security
+    attributes: { label: Security and privacy impact, description: "Does this touch credentials, personal data, model traffic or repository code?" }
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options: [{ label: "I'd like to work on this" }]

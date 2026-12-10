@@ -1,0 +1,53 @@
+{
+  "name": "guardianangel",
+  "version": "1.1.0",
+  "description": "Open-source, self-hosted governed AI: an AI gateway with SSO, budgets and guardrails, an MCP and agent control plane, and a security crew that fixes vulnerabilities and proves nothing broke.",
+  "license": "Apache-2.0",
+  "author": "GuardianAngel contributors",
+  "homepage": "https://github.com/vvipinthomas/GuardianAngel#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vvipinthomas/GuardianAngel.git"
+  },
+  "bugs": {
+    "url": "https://github.com/vvipinthomas/GuardianAngel/issues"
+  },
+  "keywords": [
+    "ai-gateway",
+    "llm",
+    "llm-gateway",
+    "mcp",
+    "ai-governance",
+    "guardrails",
+    "pii",
+    "security",
+    "sast",
+    "devsecops",
+    "vulnerability-remediation",
+    "post-quantum",
+    "sso",
+    "openai-compatible",
+    "llm-proxy"
+  ],
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning test/e2e.mjs",
+    "check": "for f in $(find src test public cloudflare scripts -name '*.js' -o -name '*.mjs'); do node --check $f || exit 1; done",
+    "cf:setup": "npx wrangler@4 login && npx wrangler@4 r2 bucket create guardianangel-state && node scripts/cf-secrets.mjs",
+    "cf:deploy": "npx wrangler@4 deploy",
+    "cf:logs": "npx wrangler@4 tail"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.5.0",
+    "@noble/post-quantum": "^0.8.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
+  }
+}

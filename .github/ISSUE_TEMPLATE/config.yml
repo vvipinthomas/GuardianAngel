@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/vvipinthomas/GuardianAngel/security/advisories/new
+    about: Never report security problems in public issues.
+  - name: User guide
+    url: https://github.com/vvipinthomas/GuardianAngel/blob/main/public/guide/index.html
+    about: Installation, deployment and configuration help.

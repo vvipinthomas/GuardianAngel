@@ -1,0 +1,28 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug, triage]
+body:
+  - type: markdown
+    attributes:
+      value: "**Security problem?** Stop — report it privately via Security → Advisories instead. Never paste keys, tokens, recovery codes or personal data here."
+  - type: input
+    id: version
+    attributes: { label: Version or commit, placeholder: "v1.1.0" }
+    validations: { required: true }
+  - type: dropdown
+    id: deploy
+    attributes:
+      label: Deployment
+      options: [Docker, AWS, Azure, Google Cloud, Kubernetes, Cloudflare, Local Node.js, Other]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "What you did, what you expected, what you saw instead." }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to reproduce }
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes: { label: Relevant log lines (redacted), render: text }

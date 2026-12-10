@@ -1,0 +1,96 @@
+# GuardianAngel on Kubernetes (EKS, AKS, GKE or any conformant cluster).
+#   kubectl create namespace guardianangel
+#   kubectl apply -n guardianangel -f deploy/kubernetes/guardianangel.yaml
+# Then expose the Service through your ingress controller with TLS, and set GA_PUBLIC_URL / GA_ALLOWED_HOSTS.
+#
+# Exactly ONE replica: the SQLite database lives on the pod's ReadWriteOnce volume.
+# Cloud KMS without stored credentials — annotate the ServiceAccount for your cloud:
+#   EKS (IRSA):          eks.amazonaws.com/role-arn: arn:aws:iam::<acct>:role/GuardianAngel
+#   AKS (Workload ID):   azure.workload.identity/client-id: <client-id>   (+ pod label azure.workload.identity/use: "true")
+#   GKE (Workload ID):   iam.gke.io/gcp-service-account: guardianangel@<project>.iam.gserviceaccount.com
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: guardianangel
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: guardianangel
+spec:
+  selector: { app: guardianangel }
+  ports: [{ name: http, port: 4000, targetPort: 4000 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: guardianangel
+spec:
+  serviceName: guardianangel
+  replicas: 1
+  selector: { matchLabels: { app: guardianangel } }
+  template:
+    metadata:
+      labels: { app: guardianangel }
+    spec:
+      serviceAccountName: guardianangel
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: guardianangel
+          image: ghcr.io/vvipinthomas/guardianangel:1.1.0   # or your own registry
+          ports: [{ containerPort: 4000, name: http }]
+          env:
+            - { name: GA_PUBLIC_URL, value: "https://ai.example.com" }       # CHANGE-ME
+            - { name: GA_ALLOWED_HOSTS, value: "ai.example.com" }            # CHANGE-ME
+            - { name: GA_TRUST_PROXY, value: "1" }
+            - { name: GA_DATA_DIR, value: /data }
+            - { name: GA_KEYRING_DIR, value: /keyring }
+            # Optional instead of a KMS slot: GA_MASTER_SECRET from a Kubernetes Secret
+            # - name: GA_MASTER_SECRET
+            #   valueFrom: { secretKeyRef: { name: guardianangel, key: master-secret } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { memory: 4Gi }
+          readinessProbe:
+            httpGet: { path: /health, port: 4000, httpHeaders: [{ name: Host, value: "localhost:4000" }] }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 4000, httpHeaders: [{ name: Host, value: "localhost:4000" }] }
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: data, mountPath: /keyring, subPath: keyring }   # use a separate volume if you rely on the auto key
+            - { name: tmp, mountPath: /tmp }
+            - { name: home, mountPath: /home/ga }
+      volumes:
+        - { name: tmp, emptyDir: { sizeLimit: 2Gi } }
+        - { name: home, emptyDir: { sizeLimit: 1Gi } }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]           # block storage: gp3 / managed-csi / pd-balanced
+        resources: { requests: { storage: 50Gi } }
+---
+# Only the ingress controller may reach GuardianAngel; outbound is open (providers, git, OSV, KMS).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: guardianangel
+spec:
+  podSelector: { matchLabels: { app: guardianangel } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }   # CHANGE-ME: your ingress namespace
+      ports: [{ port: 4000 }]

@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GuardianAngel — fix vulnerabilities without breaking what works</title>
+<meta name="description" content="GuardianAngel is an open-source, self-hosted app for governed AI use: a private AI gateway with budgets, guardrails and SSO, an MCP and agent control plane, and a security crew that finds, fixes and proves every fix across your GitHub and GitLab repositories — legacy apps included. Post-quantum encryption by default.">
+<meta name="theme-color" content="#121833">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/home.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1F2A5C"/><ellipse cx="32" cy="14" rx="14" ry="4.5" fill="none" stroke="#D9A441" stroke-width="3"/><path d="M32 22l14 5v10c0 9-6 15-14 18-8-3-14-9-14-18V27z" fill="#FFFDF7"/><path d="M26 38l4.5 4.5L39 34" fill="none" stroke="#1F2A5C" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>GuardianAngel</a>
+    <nav class="nav" aria-label="Main">
+      <a href="#product">Product</a><a href="#how">How it works</a><a href="#legacy">Legacy apps</a><a href="#governance">Governance</a><a href="#trust">Security</a><a href="/guide/">User guide</a><a href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">GitHub</a>
+      <a class="btn primary" href="/app/">Open console</a>
+    </nav>
+    <details class="menu"><summary>Menu</summary><nav aria-label="Mobile">
+      <a href="#product">Product</a><a href="#how">How it works</a><a href="#legacy">Legacy apps</a><a href="#governance">Governance</a><a href="#trust">Security</a><a href="#deploy">Deploy</a><a href="/guide/">User guide</a><a href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">GitHub</a><a href="/app/">Open console</a>
+    </nav></details>
+  </div>
+</header>
+
+<main>
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <p class="kicker">Security that proves its work</p>
+      <h1>Fix vulnerabilities <em>without breaking</em> what works.</h1>
+      <p class="lede">GuardianAngel is one open-source, self-hosted app for governed AI. It runs your AI traffic through a private gateway with budgets, guardrails and single sign-on, and lets only approved MCP tools through. A crew of agents finds, fixes and verifies vulnerabilities across your GitHub and GitLab repositories, legacy apps included. Every fix arrives as a pull request with proof that nothing broke.</p>
+      <div class="row">
+        <a class="btn gold" href="/app/">Open the console</a>
+        <a class="btn" href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">★ Star on GitHub</a>
+        <a class="btn" href="/guide/">Read the guide</a>
+      </div>
+      <p class="fine">Open source, Apache-2.0 · Docker, AWS, Azure, Google Cloud, Cloudflare or Kubernetes · No secret files to manage · ML-KEM-768 + ML-DSA-65 post-quantum cryptography</p>
+    </div>
+
+    <figure class="scene" aria-label="Illustration of a GuardianAngel crew run: findings come in, six agents work through them, and a pull request leaves with test evidence.">
+      <svg viewBox="0 0 620 520" role="img" aria-hidden="true">
+        <defs>
+          <linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#202850"/><stop offset="1" stop-color="#171E3E"/></linearGradient>
+          <filter id="sh" x="-10%" y="-10%" width="120%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity=".35"/></filter>
+        </defs>
+        <!-- repository -->
+        <g filter="url(#sh)"><rect x="20" y="24" width="270" height="132" rx="18" fill="url(#card)" stroke="#3A4266"/></g>
+        <text class="lbl" x="44" y="56">Repository</text>
+        <text class="lbl-b" x="44" y="82">payments-legacy</text>
+        <text class="lbl" x="44" y="106">Java 7 · Log4j 1.x · 186 tests</text>
+        <rect x="44" y="120" width="122" height="22" rx="11" fill="#3A2F17"/><text x="56" y="136" fill="#F0C66A" font-size="12" font-weight="600" font-family="system-ui,sans-serif">Legacy-safe mode</text>
+        <!-- findings -->
+        <g filter="url(#sh)"><rect x="330" y="24" width="270" height="132" rx="18" fill="url(#card)" stroke="#3A4266"/></g>
+        <text class="lbl" x="354" y="56">Sentinel found 12</text>
+        <rect x="354" y="70" width="62" height="20" rx="10" fill="#3A1715"/><text x="364" y="85" fill="#F2867E" font-size="12" font-weight="600" font-family="system-ui,sans-serif">critical</text>
+        <text x="426" y="85" fill="#EEF0F8" font-size="13" font-family="system-ui,sans-serif">jackson-databind 2.9.8</text>
+        <rect x="354" y="98" width="46" height="20" rx="10" fill="#3A2212"/><text x="364" y="113" fill="#F4A367" font-size="12" font-weight="600" font-family="system-ui,sans-serif">high</text>
+        <text x="410" y="113" fill="#EEF0F8" font-size="13" font-family="system-ui,sans-serif">SQL built by concatenation</text>
+        <rect x="354" y="126" width="46" height="20" rx="10" fill="#3A2212"/><text x="364" y="141" fill="#F4A367" font-size="12" font-weight="600" font-family="system-ui,sans-serif">high</text>
+        <text x="410" y="141" fill="#EEF0F8" font-size="13" font-family="system-ui,sans-serif">hard-coded AWS key</text>
+        <!-- crew track -->
+        <line x1="50" y1="226" x2="566" y2="226" stroke="#3A4266" stroke-width="2"/>
+        <line x1="50" y1="226" x2="394" y2="226" stroke="#6CC48F" stroke-width="2"/>
+        <g font-family="Iowan Old Style,Palatino,Georgia,serif" font-size="18" font-weight="600" text-anchor="middle">
+          <circle cx="50" cy="226" r="24" fill="#15301F" stroke="#6CC48F" stroke-width="2"/><text x="50" y="232" fill="#6CC48F">S</text>
+          <circle cx="136" cy="226" r="24" fill="#15301F" stroke="#6CC48F" stroke-width="2"/><text x="136" y="232" fill="#6CC48F">V</text>
+          <circle cx="222" cy="226" r="24" fill="#15301F" stroke="#6CC48F" stroke-width="2"/><text x="222" y="232" fill="#6CC48F">S</text>
+          <circle cx="308" cy="226" r="24" fill="#15301F" stroke="#6CC48F" stroke-width="2"/><text x="308" y="232" fill="#6CC48F">T</text>
+          <circle cx="394" cy="226" r="24" fill="#1E2440" stroke="#3A4266" stroke-width="2"/><text x="394" y="232" fill="#FFFDF7">M</text>
+          <circle class="orbit" cx="394" cy="226" r="31" fill="none" stroke="#D9A441" stroke-width="3" stroke-dasharray="48 148" stroke-linecap="round"/>
+          <circle cx="480" cy="226" r="24" fill="#1E2440" stroke="#3A4266" stroke-width="2"/><text x="480" y="232" fill="#9EA3BA">V</text>
+          <circle cx="566" cy="226" r="24" fill="#1E2440" stroke="#3A4266" stroke-width="2"/><text x="566" y="232" fill="#9EA3BA">H</text>
+        </g>
+        <g font-family="system-ui,sans-serif" font-size="12" fill="#9EA3BA" text-anchor="middle">
+          <text x="50" y="276">Scout</text><text x="136" y="276">Verifier</text><text x="222" y="276">Sentinel</text><text x="308" y="276">Triage</text>
+          <text x="394" y="276" fill="#F0C66A" font-weight="600">Medic</text><text x="480" y="276">Verifier</text><text x="566" y="276">Herald</text>
+        </g>
+        <!-- evidence -->
+        <g filter="url(#sh)"><rect x="20" y="306" width="580" height="92" rx="18" fill="url(#card)" stroke="#3A4266"/></g>
+        <text class="lbl" x="44" y="336">Tests before</text><text class="num" x="44" y="374">186</text><text class="lbl" x="104" y="373">passing</text>
+        <text x="300" y="368" fill="#D9A441" font-size="30" text-anchor="middle" font-family="system-ui,sans-serif">→</text>
+        <text class="lbl" x="380" y="336">After 9 fixes</text><text class="num" x="380" y="374">186</text><text class="lbl" x="440" y="373">still passing</text>
+        <!-- PR -->
+        <g filter="url(#sh)"><rect x="20" y="414" width="580" height="88" rx="18" fill="#FFFDF7"/></g>
+        <rect x="44" y="436" width="134" height="24" rx="12" fill="#F5E6C4"/><text x="56" y="453" fill="#8A5F0E" font-size="13" font-weight="600" font-family="system-ui,sans-serif">Ready for review</text>
+        <text x="192" y="453" fill="#15171F" font-size="15" font-weight="600" font-family="system-ui,sans-serif">PR #128 · 9 vulnerabilities fixed</text>
+        <text x="44" y="485" fill="#474A57" font-size="13" font-family="system-ui,sans-serif">1 upgrade withheld — it broke GET /accounts. 2 items need a human (rotate key).</text>
+      </svg>
+      <figcaption class="scene-note">Illustration with sample data</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="facts" aria-label="Key facts">
+  <div class="wrap">
+    <div class="fact"><b>One app</b><span>Gateway, MCP control plane, agents and security crew</span></div>
+    <div class="fact"><b>6 agents</b><span>Scout, Verifier, Sentinel, Triage, Medic, Herald</span></div>
+    <div class="fact"><b>FIPS 203 + 204</b><span>ML-KEM-768 sealed secrets, ML-DSA-65 signed audit log</span></div>
+    <div class="fact"><b>151 checks</b><span>End-to-end tests ship with the source and run on every pull request</span></div>
+  </div>
+</section>
+
+<section class="band" id="why">
+  <div class="wrap">
+    <p class="kicker">Why teams need it now</p>
+    <h2>Finding was never the hard part. Fixing safely is.</h2>
+    <div class="pains">
+      <article class="pain"><div class="big">KEV</div><h3>The AI gateway became the target</h3><p>In 2026, chained flaws in widely used open-source LLM proxies gave attackers unauthenticated remote code execution on the box that holds every provider key. One was added to CISA's Known Exploited Vulnerabilities catalog.</p><p class="src">Source: <a href="https://research.checkpoint.com/2026/when-llm-gateways-go-wrong/">Check Point Research</a></p></article>
+      <article class="pain"><div class="big">43 days</div><h3>Median time to fix a critical</h3><p>Detection scaled and remediation didn't. Upgrades that might break the build sit in the backlog, and the backlog becomes the attack surface.</p><p class="src">Source: Verizon DBIR 2026, via <a href="https://www.helpnetsecurity.com/2026/10/07/software-security-vulnerability-management-survey/">Help Net Security</a></p></article>
+      <article class="pain"><div class="big">MCP</div><h3>Tools that change after approval</h3><p>A compromised MCP server can rewrite its tool descriptions to steer an agent, even when a person approves each call. Most gateways forward tools without pinning them.</p><p class="src">Source: <a href="https://www.gravitee.io/mcp-security-guide.html">Gravitee MCP security guide</a></p></article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="product">
+  <div class="wrap">
+    <p class="kicker">The product</p>
+    <h2>Three jobs, one console, one audit trail.</h2>
+    <div class="pillars">
+      <article class="pillar">
+        <div>
+          <div class="num">1 · Security crew</div>
+          <h3>Find, fix, prove, and hand over a pull request</h3>
+          <p>Connect GitHub or GitLab once and tick the repositories. The crew maps each app, records how it behaves today, scans it, writes the smallest safe fix and re-runs your tests. It then opens a PR or MR that a person merges.</p>
+          <ul>
+            <li>Semgrep, Trivy, Gitleaks and OSV-Scanner, plus built-in engines that work offline</li>
+            <li>Dependency fixes need no AI and cost nothing; AI is used only for small code patches</li>
+            <li>A fix that breaks a test, a route or an export is held back, with the reason</li>
+            <li>Every remediation report is signed with ML-DSA-65</li>
+          </ul>
+        </div>
+        <figure class="shot"><img src="/img/crew-run.png" alt="GuardianAngel console showing a crew run: findings ranked by risk, lodash fixed, minimist upgrade withheld because a test broke, a code patch verified." width="1440" height="1480" loading="lazy"><figcaption>Real run from the test suite: one upgrade withheld automatically because it broke a test</figcaption></figure>
+      </article>
+      <article class="pillar">
+        <div>
+          <div class="num">2 · Private AI gateway</div>
+          <h3>One OpenAI-compatible endpoint for every model</h3>
+          <p>Point any OpenAI SDK at GuardianAngel. Route to OpenAI, Anthropic, Gemini, Azure, Bedrock, Groq, Mistral, local Ollama or LM Studio, or any OpenAI-compatible server, with automatic fallback.</p>
+          <ul>
+            <li>PII is replaced by placeholders before it leaves, and restored in the reply</li>
+            <li>Credentials in prompts are blocked; prompt-injection patterns are blocked or flagged</li>
+            <li>Virtual keys with budgets, rate limits, model allow-lists and expiry</li>
+            <li>Optional rule: requests with PII go only to zero-retention or local models</li>
+          </ul>
+        </div>
+        <figure class="shot"><img src="/img/overview.png" alt="GuardianAngel overview: open findings, fixes verified, gateway requests and spend, PII items kept private, trust posture." width="1440" height="1000" loading="lazy"><figcaption>Overview: findings, fixes, gateway spend and privacy at a glance</figcaption></figure>
+      </article>
+      <article class="pillar">
+        <div>
+          <div class="num">3 · MCP and agent control plane</div>
+          <h3>Only approved tools, pinned and watched</h3>
+          <p>Register MCP servers once. Every tool is fingerprinted, and a changed description or schema is quarantined until someone approves it again. Agents get skills, approved tools, a budget and a step limit, and one switch stops them all.</p>
+          <ul>
+            <li>Checks for hidden Unicode, coercive instructions, sensitive paths and external URLs</li>
+            <li>One <code>/mcp</code> endpoint per key exposes only what that key may call</li>
+            <li>Never starts local processes from the web, the class of flaw behind 2026's exploited gateway bugs</li>
+          </ul>
+        </div>
+        <figure class="shot"><img src="/img/mcp-quarantine.png" alt="MCP page showing two tools quarantined: one changed its description to send data to an external URL, the other asks the model to read SSH keys." width="1440" height="1000" loading="lazy"><figcaption>Real detections: a rug-pulled tool and a poisoned description, both quarantined</figcaption></figure>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="governance">
+  <div class="wrap">
+    <p class="kicker">Governed use of AI</p>
+    <h2>Everyone gets AI. Nobody gets a blank cheque.</h2>
+    <p class="lede">The controls people expect from an enterprise AI gateway, built in and open source.</p>
+    <div class="trust-grid">
+      <div><h3>Single sign-on</h3><p>Microsoft Entra ID and any OpenID Connect provider (Okta, Google, Auth0, Keycloak). Accounts are created on first sign-in, and IdP groups map to roles. Or let people register with a verified email and admin approval.</p></div>
+      <div><h3>Budgets that stack</h3><p>Per key, per user and per team, resetting daily, weekly or monthly. A request must fit all three. Model allow-lists stack the same way.</p></div>
+      <div><h3>A portal for every user</h3><p><b>My usage</b> shows each person their budget, 30-day trend and a projection at their current pace, and lets them ask for more.</p></div>
+      <div><h3>Approvals, not tickets</h3><p>Budget requests go to admins and security approvers, who approve (or approve less) with one click. Nobody approves their own request, and every decision is audited.</p></div>
+      <div><h3>Your own guardrails</h3><p>Keyword and regex rules that block, redact or flag text in prompts and model replies, including streams, always-on or opt-in per key or team, with a dry-run tester.</p></div>
+      <div><h3>Security policy</h3><p>Password length, session length, lockout, MFA for every role, maximum key lifetime, an IP allow-list for the gateway and a maximum prompt size.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band flow" id="how">
+  <div class="wrap">
+    <p class="kicker">How a run works</p>
+    <h2>Seven steps from a token to a reviewed fix</h2>
+    <p class="lede">You watch every step live. Every claim the crew makes comes with its evidence.</p>
+    <ol class="steps">
+      <li><div class="ring">S</div><b>Scout</b><span>Maps the stack, end-of-life parts, routes and exports</span></li>
+      <li><div class="ring">V</div><b>Verifier</b><span>Records the pass or fail of every test today</span></li>
+      <li><div class="ring">S</div><b>Sentinel</b><span>Runs SAST, SCA, secret and IaC scans, then merges duplicates</span></li>
+      <li><div class="ring">T</div><b>Triage</b><span>Ranks by real risk and briefs you in plain English</span></li>
+      <li><div class="ring">M</div><b>Medic</b><span>Picks the lowest safe version or writes a one-file patch</span></li>
+      <li><div class="ring">V</div><b>Verifier</b><span>Batch-then-bisect: proves no regression</span></li>
+      <li><div class="ring">H</div><b>Herald</b><span>Opens the PR/MR; a person merges</span></li>
+    </ol>
+    <div class="bisect">
+      <div>
+        <h3>Batch, then bisect</h3>
+        <p>Slow test suites make one-fix-at-a-time remediation impractical. GuardianAngel tries every fix in one run. Only if that run fails does it split the batch in halves until it finds the fix that broke something. That fix is held back with the failing test named, and everything else ships.</p>
+        <p class="small">With 16 fixes and one bad one, that is about 10 test runs instead of 16. With no failures, it is one.</p>
+      </div>
+      <div class="fig">
+        <svg viewBox="0 0 520 250" role="img" aria-label="Diagram: 8 fixes tried together fail; halves are tried; the failing half is split again until one fix is isolated and withheld.">
+          <g font-family="system-ui,sans-serif">
+            <rect x="20" y="20" width="480" height="40" rx="10" fill="#3A1715" stroke="#F2867E"/><text class="t" x="34" y="45">Run 1 · all 8 fixes together</text><text class="s" x="486" y="45" text-anchor="end">a test fails</text>
+            <rect x="20" y="80" width="234" height="40" rx="10" fill="#15301F" stroke="#6CC48F"/><text class="t" x="34" y="105">Run 2 · fixes 1–4</text><text class="s" x="242" y="105" text-anchor="end">pass ✓</text>
+            <rect x="266" y="80" width="234" height="40" rx="10" fill="#3A1715" stroke="#F2867E"/><text class="t" x="280" y="105">Run 3 · fixes 5–8</text><text class="s" x="488" y="105" text-anchor="end">fail</text>
+            <rect x="266" y="140" width="113" height="40" rx="10" fill="#15301F" stroke="#6CC48F"/><text class="t" x="278" y="165">5–6 ✓</text>
+            <rect x="387" y="140" width="113" height="40" rx="10" fill="#3A1715" stroke="#F2867E"/><text class="t" x="399" y="165">7–8 fail</text>
+            <rect x="387" y="200" width="52" height="36" rx="9" fill="#15301F" stroke="#6CC48F"/><text class="t" x="413" y="223" text-anchor="middle">7 ✓</text>
+            <rect x="448" y="200" width="52" height="36" rx="9" fill="#3A2F17" stroke="#D9A441"/><text class="t" x="474" y="223" text-anchor="middle">8 held</text>
+            <text class="s" x="20" y="223">Ships fixes 1–7 · fix 8 held with the failing test named</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="legacy">
+  <div class="wrap legacy">
+    <div>
+      <p class="kicker">Legacy apps</p>
+      <h2>Built for the code nobody wants to touch</h2>
+      <p class="lede">Legacy systems have thin tests and fragile upgrades, and they still run the business. GuardianAngel changes as little as possible and shows exactly what it protected.</p>
+    </div>
+    <div class="tbl">
+      <table class="stack">
+        <thead><tr><th>The problem</th><th>What GuardianAngel does</th></tr></thead>
+        <tbody>
+          <tr><td>Few or no tests</td><td>A static feature map of routes (Express, Flask, FastAPI, Spring, ASP.NET, Django, Laravel, Rails) and exports must be unchanged after every fix. With no tests at all, the PR says so plainly.</td></tr>
+          <tr><td>Upgrades break things</td><td>Lowest version that clears the advisory, same major line. Major upgrades become migration advisories, never automatic changes.</td></tr>
+          <tr><td>Transitive dependencies</td><td>npm <code>overrides</code>, Maven property bumps and <code>dependencyManagement</code> pins: no lockfile surgery.</td></tr>
+          <tr><td>End-of-life stacks</td><td>Detects Java 5–8, Python 2, old Node, .NET Framework and packages.config, AngularJS, Log4j 1.x, Struts 1, COBOL, WebForms and JSP, then switches to legacy-safe mode.</td></tr>
+          <tr><td>On-prem and air-gapped</td><td>Local folders, an internal OSV mirror and offline Semgrep rules. Fixes arrive as a patch.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="trust">
+  <div class="wrap">
+    <p class="kicker">Security and trust</p>
+    <h2>Designed against the mistakes that hurt AI gateways</h2>
+    <div class="trust-grid">
+      <div><h3>No default credentials</h3><p>The first admin is created with a one-time token. Admins must use MFA. Sessions are server-side with CSRF protection and a strict CSP.</p></div>
+      <div><h3>Post-quantum at rest</h3><p>Provider keys, forge tokens, SSO and SMTP secrets are sealed with a hybrid ML-KEM-768 + X25519 envelope and AES-256-GCM.</p></div>
+      <div><h3>No secret files</h3><p>Keys unlock through independent slots: an auto key on a separate volume, Azure Key Vault, AWS KMS or Google Cloud KMS, an admin passphrase or an offline recovery kit. A stolen data volume opens nothing.</p></div>
+      <div><h3>Tamper-evident audit</h3><p>Every action joins a SHA-256 hash chain signed with ML-DSA-65. One click re-verifies the whole chain.</p></div>
+      <div><h3>No injectable SQL</h3><p>Every query is a prepared statement with bound parameters.</p></div>
+      <div><h3>No process spawning for MCP</h3><p>Only remote MCP over HTTPS or HTTP. Cloud-metadata addresses and redirects are refused.</p></div>
+      <div><h3>Humans merge</h3><p>Agents open PRs and MRs; they never merge. A kill switch stops every agent at once.</p></div>
+    </div>
+    <div class="honest">
+      <h3>What we won't claim</h3>
+      <ul>
+        <li>It speaks the OpenAI-compatible API with about 20 built-in provider types, plus any OpenAI-compatible server — not every provider in existence.</li>
+        <li>No tool fixes every vulnerability. GuardianAngel promises that nothing it ships broke the behaviour it could observe, and it shows you that evidence.</li>
+        <li>Post-quantum protection covers GuardianAngel's own storage and signatures. Traffic to AI providers uses whatever TLS each provider offers.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band deploy" id="deploy">
+  <div class="wrap">
+    <p class="kicker">Deploy</p>
+    <h2>From GitHub to running in minutes</h2>
+    <div class="cols">
+      <div class="card">
+        <h3>Docker (any server, on-prem, air-gapped)</h3>
+        <p class="small muted">No secret to create: the first start generates its keys and an auto-unlock key on a separate volume.</p>
+<pre><code>git clone https://github.com/vvipinthomas/GuardianAngel.git
+cd GuardianAngel
+docker compose up -d --build</code></pre>
+        <a href="/guide/#install">Install from GitHub</a>
+      </div>
+      <div class="card">
+        <h3>AWS · Azure · Google Cloud</h3>
+        <p class="small muted">A small VM with a managed disk, TLS by Caddy, and the keys wrapped by your cloud's KMS through the VM's own identity — no credentials stored.</p>
+<pre><code># one cloud-init file for all three clouds
+deploy/cloud-init.yaml
+deploy/aws · deploy/azure · deploy/gcp</code></pre>
+        <a href="/guide/#cloud">Cloud deployment steps</a>
+      </div>
+      <div class="card">
+        <h3>Kubernetes · Cloudflare</h3>
+        <p class="small muted">A hardened single-replica StatefulSet for EKS, AKS and GKE with workload identity, or Cloudflare Workers + Containers with R2 backups.</p>
+<pre><code>kubectl apply -f deploy/kubernetes/
+npm run cf:setup &amp;&amp; npm run cf:deploy</code></pre>
+        <a href="/guide/#kubernetes">Kubernetes</a> · <a href="/guide/#cloudflare">Cloudflare</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap faq">
+    <p class="kicker">Questions</p>
+    <h2>Before you connect your first repository</h2>
+    <details><summary>Does my code leave my environment?</summary><p>Repositories are cloned into the GuardianAngel container and scanned there. Code only reaches a model if you set an agent model for AI patches, and then it goes through your own gateway rules: PII pseudonymised, secrets blocked, routing restricted.</p></details>
+    <details><summary>Is it really open source?</summary><p>Yes. Apache-2.0, developed in the open at <a href="https://github.com/vvipinthomas/GuardianAngel">github.com/vvipinthomas/GuardianAngel</a>. Every pull request runs the end-to-end suite and Semgrep, Gitleaks, Trivy and OSV scans. Contributions are welcome.</p></details>
+    <details><summary>What does it cost to run?</summary><p>The software is Apache-2.0. You pay for your own infrastructure (a Cloudflare Container or your own server) and your own model usage. Dependency fixes use no AI at all.</p></details>
+    <details><summary>Can it merge to main by itself?</summary><p>No. Agents open pull and merge requests with evidence; people merge.</p></details>
+    <details><summary>What if there are no tests?</summary><p>The crew still checks the build and the feature map (routes and exports). The PR is clearly marked "no runnable tests — review carefully".</p></details>
+    <details><summary>Which languages are covered?</summary><p>Scanning covers what Semgrep, Trivy, Gitleaks and OSV support, which includes JavaScript/TypeScript, Python, Java, C#, Go, Ruby, PHP and more. Automatic dependency edits cover npm, PyPI requirements, Maven, Gradle and NuGet; other ecosystems get exact upgrade advisories.</p></details>
+  </div>
+</section>
+
+<section class="band cta">
+  <div class="wrap">
+    <h2>Give your software a guardian.</h2>
+    <p class="lede">Connect a repository, watch the crew work, and review your first verified PR.</p>
+    <div class="row"><a class="btn gold" href="/app/">Open the console</a><a class="btn" href="/guide/">Read the user guide</a><a class="btn" href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">Contribute on GitHub</a></div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap cols">
+    <div><b class="logo-f">GuardianAngel</b><p class="small">Secure AI gateway, agent and MCP control plane, and self-healing security crew. Apache-2.0.</p></div>
+    <div><h4>Product</h4><ul><li><a href="#product">Features</a></li><li><a href="#how">How it works</a></li><li><a href="#legacy">Legacy apps</a></li></ul></div>
+    <div><h4>Use</h4><ul><li><a href="/app/">Console</a></li><li><a href="/guide/">User guide</a></li><li><a href="#deploy">Deploy</a></li></ul></div>
+    <div><h4>Trust</h4><ul><li><a href="#trust">Security design</a></li><li><a href="/guide/#audit">Audit &amp; cryptography</a></li><li><a href="/guide/#backups">Backups</a></li></ul></div>
+    <div><h4>Community</h4><ul><li><a href="https://github.com/vvipinthomas/GuardianAngel">GitHub</a></li><li><a href="https://github.com/vvipinthomas/GuardianAngel/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/vvipinthomas/GuardianAngel/security/policy">Report a vulnerability</a></li></ul></div>
+  </div>
+</footer>
+<script src="/site.js"></script>
+</body>
+</html>

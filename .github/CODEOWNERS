@@ -1,0 +1,9 @@
+# Security-sensitive areas need a maintainer review.
+*                                @vvipinthomas
+/src/auth.js                     @vvipinthomas
+/src/sso.js                      @vvipinthomas
+/src/keystore.js                 @vvipinthomas
+/src/kms.js                      @vvipinthomas
+/src/crypto.js                   @vvipinthomas
+/src/gateway/guardrails.js       @vvipinthomas
+/.github/                        @vvipinthomas

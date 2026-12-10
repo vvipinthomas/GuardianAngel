@@ -1,0 +1,24 @@
+# Runtime state — never commit
+data/
+keyring/
+secrets/
+*.db
+*.db-wal
+*.db-shm
+keys.sealed.json*
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+
+# Tooling
+node_modules/
+.wrangler/
+.dev.vars
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

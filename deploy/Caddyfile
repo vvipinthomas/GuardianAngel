@@ -1,0 +1,12 @@
+{$GA_DOMAIN} {
+	encode zstd gzip
+	# Caddy sets X-Forwarded-For; GuardianAngel trusts it only with GA_TRUST_PROXY=1.
+	reverse_proxy guardianangel:4000 {
+		header_up Host {host}
+		flush_interval -1 # stream SSE / chat completions without buffering
+	}
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		-Server
+	}
+}

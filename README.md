@@ -1,0 +1,167 @@
+<div align="center">
+
+<img src="public/icon.svg" alt="" width="88" height="88">
+
+# GuardianAngel
+
+**Governed AI for everyone in your organisation — and a security crew that fixes vulnerabilities without breaking what works.**
+
+One open-source, self-hosted app: an OpenAI-compatible **AI gateway** with SSO, budgets and guardrails · an **MCP and agent control plane** · a **security crew** that finds, fixes and *proves* every fix across your GitHub and GitLab repositories, legacy apps included.
+
+[![CI](https://github.com/vvipinthomas/GuardianAngel/actions/workflows/ci.yml/badge.svg)](https://github.com/vvipinthomas/GuardianAngel/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Post-quantum](https://img.shields.io/badge/crypto-ML--KEM--768%20%2B%20ML--DSA--65-6f42c1.svg)](#security-by-design)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+
+[Quick start](#quick-start) · [Features](#what-you-get) · [Deploy](#deploy-anywhere) · [Security](#security-by-design) · [User guide](public/guide/index.html) · [Contributing](CONTRIBUTING.md)
+
+<img src="public/img/overview.png" alt="GuardianAngel console overview: open findings, verified fixes, AI gateway spend, PII kept private and trust posture" width="860">
+
+</div>
+
+---
+
+## Why GuardianAngel?
+
+Every team now uses AI, and every security team is drowning in findings. The tools in between have become the problem:
+
+- **AI gateways became the target.** In 2026, chained flaws in a popular open-source LLM proxy gave attackers unauthenticated code execution on the one box holding every provider key.
+- **AI spend and data are ungoverned.** People paste customer data into prompts, keys get shared, and nobody knows who spent what until the invoice arrives.
+- **Finding vulnerabilities scaled; fixing them didn't.** Upgrades that *might* break the build sit in the backlog for weeks, especially in legacy apps nobody wants to touch.
+
+GuardianAngel is built against all three, in one container you control.
+
+## What you get
+
+| | |
+|---|---|
+| 🔐 **Governed AI access** | Microsoft Entra ID and any OpenID Connect SSO (Okta, Google, Auth0, Keycloak), or email registration with verification and admin approval. Roles, teams, MFA, a security policy (password, session, lockout, IP allow-list, key lifetime, prompt size). |
+| 💸 **Budgets that stack** | Per key, per user and per team — daily, weekly or monthly. A request must fit all three. Model allow-lists stack the same way. |
+| 📊 **A portal for every person** | *My usage*: remaining budget, 30-day trend, projection at the current pace, and **Request more budget** — approvers decide in one click, nobody approves their own request. |
+| 🛡️ **Privacy & guardrails** | PII is pseudonymised before it leaves (`⟦EMAIL_1⟧`) and restored in the reply — even in streams. Credentials and prompt injection blocked. Your own keyword/regex rules on prompts *and* replies, with a dry-run tester. |
+| 🔀 **AI gateway** | One OpenAI-compatible endpoint (`/v1/chat/completions`, `/v1/embeddings`, `/v1/models`) for OpenAI, Anthropic, Gemini, Azure, Bedrock, Groq, Mistral, DeepSeek, xAI, Ollama, LM Studio, vLLM and any OpenAI-compatible server. Fallback, cost routing, rate limits, spend by model/key/user/team. |
+| 🧰 **MCP control plane** | Approve tools one by one; every tool is hash-pinned. Tool poisoning and "rug-pull" changes are quarantined automatically. One `/mcp` endpoint per key exposes only what that key may call. |
+| 🤖 **Agents** | Model + instructions + SKILL.md skills + approved tools + budget + step limit. A global kill switch. Every call goes through the same guardrails and budgets. |
+| 🩺 **Security crew** | Scout → Verifier → Sentinel → Triage → Medic → Verifier → Herald. Scans with Semgrep, Trivy, Gitleaks and OSV-Scanner, applies the smallest safe fix, re-runs your tests, **withholds any fix that breaks something**, and opens a PR/MR a human merges. |
+| 🔑 **No secret files** | Keys unlock through independent slots: an auto key on a separate volume, **Azure Key Vault / AWS KMS / Google Cloud KMS** via workload identity, an admin passphrase, or an offline recovery kit. A stolen data volume opens nothing. |
+| ⚛️ **Post-quantum by default** | Secrets sealed with ML-KEM-768 + X25519 → AES-256-GCM. Audit log and reports signed with ML-DSA-65 over a SHA-256 hash chain. |
+
+<p align="center"><img src="public/img/crew-run.png" alt="A crew run: lodash fixed, a minimist upgrade withheld because it broke a test, a code patch verified" width="760"></p>
+
+## Quick start
+
+You need **Git** and **Docker**. No secret to create.
+
+```bash
+git clone https://github.com/vvipinthomas/GuardianAngel.git
+cd GuardianAngel
+docker compose up -d --build
+docker compose logs guardianangel | grep -A2 "bootstrap token"     # PowerShell: | Select-String "bootstrap token" -Context 0,2
+```
+
+Open **http://localhost:4000/app/**, paste the one-time token, create the admin and scan the MFA QR code. Then:
+
+1. **Trust → Encryption → Create recovery kit** — store it offline.
+2. **Gateway → Providers / Routes / Keys** — connect a model and issue a key.
+3. **Access → Sign-in** — add Entra ID or another OIDC provider (optional).
+4. **Protect → Connect GitHub / GitLab** — tick repositories; the crew starts immediately.
+
+Use it from any OpenAI SDK:
+
+```python
+from openai import OpenAI
+client = OpenAI(base_url="http://localhost:4000/v1", api_key="sk-ga-…")
+client.chat.completions.create(model="smart", messages=[{"role": "user", "content": "Hello"}])
+```
+
+## Deploy anywhere
+
+| Where | How | Keys unlock with |
+|---|---|---|
+| Any server / on-prem / air-gapped | `docker compose up -d` (+ [`deploy/docker-compose.tls.yml`](deploy/docker-compose.tls.yml) for automatic HTTPS) | Auto key on a separate volume |
+| **AWS** | EC2 + EBS + Caddy — [`deploy/aws`](deploy/aws/README.md) | AWS KMS via instance profile |
+| **Azure** | VM + Managed Disk + Caddy — [`deploy/azure`](deploy/azure/README.md) | Key Vault via managed identity |
+| **Google Cloud** | Compute Engine + PD + Caddy — [`deploy/gcp`](deploy/gcp/README.md) | Cloud KMS via service account |
+| **Kubernetes** (EKS, AKS, GKE) | Hardened StatefulSet — [`deploy/kubernetes`](deploy/kubernetes/guardianangel.yaml) | KMS via workload identity |
+| **Cloudflare** | Workers + Containers + R2 — `npm run cf:setup && npm run cf:deploy` | Worker secret |
+
+All three cloud guides share one [`cloud-init.yaml`](deploy/cloud-init.yaml) and grant only *wrap/unwrap on one key* — no access keys or client secrets are created.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph People
+    U[Users<br/>SSO · MFA]:::p
+    A[Apps & agents<br/>sk-ga-… keys]:::p
+  end
+  subgraph GA[GuardianAngel — one container]
+    direction TB
+    G[Governance<br/>roles · teams · budgets · approvals]
+    R[Guardrails<br/>PII · secrets · injection · custom rules]
+    GW[AI gateway<br/>routing · fallback · spend]
+    M[MCP control plane<br/>pinned · quarantined · approved]
+    C[Security crew<br/>scan · fix · verify · PR]
+    K[(Keystore<br/>ML-KEM sealed · key slots)]
+    L[(Audit log<br/>ML-DSA signed chain)]
+  end
+  U --> G
+  A --> R --> GW --> P[(Model providers)]
+  A --> M --> T[(MCP servers)]
+  C --> F[(GitHub / GitLab)]
+  K -. unlock .- KMS[(Cloud KMS / recovery kit)]
+  classDef p fill:#eef,stroke:#88a
+```
+
+## Security by design
+
+GuardianAngel is designed against the failure classes behind real AI-gateway incidents. Highlights (full table in [SECURITY.md](SECURITY.md)):
+
+- **No default credentials** — the first admin uses a one-time token; admins always need MFA.
+- **No secret files** — key slots with cloud KMS, passphrases and a recovery kit; the server starts *locked* rather than insecure.
+- **SSO done right** — PKCE, browser-bound single-use state, nonce, full ID-token signature validation; no account takeover through a second identity.
+- **No injectable SQL** — prepared statements only. **No process spawning for MCP.** **No unknown Host headers.**
+- **Strict CSP**, CSRF tokens, server-side sessions, rate limits on every unauthenticated endpoint.
+- **Every action audited** in a tamper-evident, post-quantum-signed hash chain.
+- **Humans merge.** Agents open pull requests; a kill switch stops them all.
+
+Every pull request runs the end-to-end suite plus Semgrep, Gitleaks, Trivy, OSV-Scanner and `npm audit`, and CodeQL runs on the default branch.
+
+## Tested end to end
+
+`npm test` boots real GuardianAngel processes against local fakes — an OpenAI-compatible provider, an MCP server, an OSV mirror, an OpenID Connect identity provider, an SMTP server, and Azure Key Vault / AWS KMS / Google Cloud KMS endpoints — and runs **151 checks**: SSO with forged-token and replay attempts, registration and password reset by email, stacked budgets and approvals, guardrails on streams, locked start-up and recovery, the full crew pipeline with bisect isolation of a breaking upgrade, backups and cold-start restore.
+
+```bash
+docker run --rm -v "$PWD:/app" -v /app/node_modules -w /app --entrypoint node guardianangel:latest test/e2e.mjs
+```
+
+## Honest limits
+
+- OpenAI-compatible API with ~20 built-in provider types plus any OpenAI-compatible endpoint.
+- One instance per database (SQLite on a block disk); no horizontal scaling yet.
+- SSO is OpenID Connect; SAML-only identity providers need an OIDC bridge.
+- Automatic manifest edits: npm, PyPI requirements, Maven, Gradle, NuGet. AI patches are limited to one file and 80 lines and must pass verification.
+- No tool can promise "all vulnerabilities fixed". GuardianAngel promises that nothing it ships broke the behaviour it could observe, and shows you the evidence.
+
+## Roadmap
+
+Ideas we'd love help with — see [issues](https://github.com/vvipinthomas/GuardianAngel/issues):
+
+- PostgreSQL storage and multiple replicas
+- SAML 2.0 and SCIM user provisioning
+- Budget alerts to Slack / Teams and soft limits
+- More automatic fix ecosystems (Go modules, Cargo, Composer, Bundler)
+- HashiCorp Vault Transit and PKCS#11 HSM key slots
+- Signed container images and SLSA provenance on every release
+
+## Contributing
+
+GuardianAngel is built in the open and contributions of every size are welcome — code, docs, translations, threat models and bug reports. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and look for issues labelled **good first issue**. By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). How decisions are made, and how AI-assisted contributions are handled, is in [GOVERNANCE.md](GOVERNANCE.md).
+
+**Found a vulnerability?** Please don't open a public issue — report it privately via [GitHub security advisories](https://github.com/vvipinthomas/GuardianAngel/security/advisories/new). See [SECURITY.md](SECURITY.md).
+
+If GuardianAngel helps you, a ⭐ helps others find it.
+
+## License
+
+[Apache License 2.0](LICENSE). Use it, change it, ship it — commercially or not.

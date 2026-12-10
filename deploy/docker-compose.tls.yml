@@ -1,0 +1,32 @@
+# HTTPS in front of GuardianAngel with Caddy (automatic Let's Encrypt certificates).
+#
+#   export GA_DOMAIN=ai.example.com
+#   export GA_PUBLIC_URL=https://ai.example.com GA_ALLOWED_HOSTS=ai.example.com
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.tls.yml up -d --build
+#
+# Open only ports 80 and 443 to the internet. GuardianAngel itself stays on the internal network.
+services:
+  guardianangel:
+    ports: !reset []
+    environment:
+      GA_TRUST_PROXY: "1"                  # real client IPs for the gateway allow-list and rate limits
+    expose: ["4000"]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [guardianangel]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      GA_DOMAIN: ${GA_DOMAIN:?set GA_DOMAIN to your DNS name}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  caddy-data:
+  caddy-config:

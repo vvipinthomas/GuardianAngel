@@ -1,0 +1,29 @@
+#cloud-config
+# GuardianAngel on any cloud VM (AWS EC2, Azure VM, Google Compute Engine) or on-prem Ubuntu 24.04.
+# Contains NO secrets: keys are generated on first boot and should then be wrapped by the cloud's KMS
+# (Trust → Encryption in the console) using the VM's own identity.
+#
+# Before use, replace the values marked CHANGE-ME.
+# Docker volumes (data + keyring) live under /var/lib/docker — for production, mount a dedicated
+# block disk there (EBS / Azure Managed Disk / Persistent Disk) and snapshot it.
+
+package_update: true
+packages: [ca-certificates, curl, git]
+
+write_files:
+  - path: /etc/guardianangel.env
+    permissions: "0644"
+    content: |
+      GA_VERSION=v1.1.0                         # CHANGE-ME: release tag to deploy
+      GA_DOMAIN=ai.example.com                  # CHANGE-ME: DNS name pointing at this VM
+      GA_PUBLIC_URL=https://ai.example.com      # CHANGE-ME: same name with https://
+      GA_ALLOWED_HOSTS=ai.example.com
+
+runcmd:
+  - [sh, -c, "curl -fsSL https://get.docker.com | sh"]
+  - [sh, -c, "systemctl enable --now docker"]
+  - [sh, -c, "mkdir -p /opt && git clone https://github.com/vvipinthomas/GuardianAngel.git /opt/guardianangel"]
+  - [sh, -c, ". /etc/guardianangel.env && cd /opt/guardianangel && git -c advice.detachedHead=false checkout \"$GA_VERSION\""]
+  - [sh, -c, "set -a && . /etc/guardianangel.env && set +a && cd /opt/guardianangel && docker compose -f docker-compose.yml -f deploy/docker-compose.tls.yml up -d --build"]
+  - [sh, -c, "sleep 20; cd /opt/guardianangel && docker compose logs guardianangel | grep -A2 'bootstrap token' > /root/guardianangel-bootstrap.txt; chmod 600 /root/guardianangel-bootstrap.txt"]
+# Read the one-time token with:  sudo cat /root/guardianangel-bootstrap.txt   (then delete the file)
