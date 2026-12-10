@@ -7,7 +7,7 @@ body:
       value: "**Security problem?** Stop — report it privately via Security → Advisories instead. Never paste keys, tokens, recovery codes or personal data here."
   - type: input
     id: version
-    attributes: { label: Version or commit, placeholder: "v1.1.0" }
+    attributes: { label: Version or commit, placeholder: "v1.1.1" }
     validations: { required: true }
   - type: dropdown
     id: deploy

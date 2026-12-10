@@ -7,11 +7,13 @@
 // * Clients reach approved tools through ONE endpoint (/mcp) with a virtual key; tool
 //   outputs are scrubbed for secrets and flagged for injected instructions.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { all, get, run, id, now, audit, setting } from '../db.js';
 import { open, seal, sha256 } from '../crypto.js';
 import { scrubText, injectionScore } from '../gateway/guardrails.js';
+const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
 const PROTOCOL = '2025-06-18';
 const sessions = new Map(); // serverId -> mcp-session-id
@@ -54,7 +56,7 @@ async function rpc(server, method, params, isNotification = false) {
 
 async function connect(server) {
   sessions.delete(server.id);
-  const r = await rpc(server, 'initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'GuardianAngel', version: '1.1.0' } });
+  const r = await rpc(server, 'initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'GuardianAngel', version: VERSION } });
   await rpc(server, 'notifications/initialized', null, true);
   return r;
 }
@@ -156,7 +158,7 @@ export async function handleMcpRpc(vkey, msg) {
   const allow = JSON.parse(vkey.mcp_tools || '[]');
   const reply = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
   switch (msg.method) {
-    case 'initialize': return reply({ protocolVersion: PROTOCOL, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'GuardianAngel MCP Gateway', version: '1.1.0' } });
+    case 'initialize': return reply({ protocolVersion: PROTOCOL, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'GuardianAngel MCP Gateway', version: VERSION } });
     case 'notifications/initialized': return null;
     case 'ping': return reply({});
     case 'tools/list': return reply({ tools: visibleTools(allow).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });

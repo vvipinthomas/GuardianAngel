@@ -2,6 +2,15 @@
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] — 2026-12-10
+
+### Fixed
+- The console rendered a blank page: the Access page's tabs were registered before their container object was declared, so the script stopped at load ("Cannot access 'ACCESS' before initialization").
+- MCP client and server info now report the real package version.
+
+### Added
+- `test/ui-smoke.mjs`: a browser smoke test that opens every console page and the main dialogs in headless Chrome or Edge; runs in CI on every push and pull request.
+
 ## [1.1.0] — 2026-12-10
 
 ### Added

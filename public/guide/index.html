@@ -72,7 +72,7 @@ npm test           # end-to-end suite (needs git; scanners are optional)</code><
   <p>The scanners (Semgrep, Trivy, Gitleaks, OSV-Scanner) are bundled in the Docker image. Running outside Docker, the crew uses its built-in engines plus whichever scanners are on your <code>PATH</code>.</p>
   <h3>Verify what you run</h3>
   <ul>
-    <li>Check out a release tag rather than <code>main</code> for production: <code>git checkout v1.1.0</code>.</li>
+    <li>Check out a release tag rather than <code>main</code> for production: <code>git checkout v1.1.1</code>.</li>
     <li>Every pull request and release runs the full end-to-end suite and Semgrep, Gitleaks, Trivy and OSV scans in GitHub Actions; the results are public on the repository's Actions tab.</li>
   </ul>
 </section>
@@ -394,7 +394,7 @@ docker compose start      # unlock with the recovery code if no other slot works
 <section id="upgrade">
   <h2>Upgrades</h2>
 <pre><code>git fetch --tags
-git checkout v1.1.0          # the release you want
+git checkout v1.1.1          # the release you want
 docker compose up -d --build</code></pre>
   <p>Database changes are additive and applied at start-up. Download a backup first. Read the release notes on GitHub for anything that needs your attention.</p>
 </section>

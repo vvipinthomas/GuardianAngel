@@ -43,7 +43,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: guardianangel
-          image: ghcr.io/vvipinthomas/guardianangel:1.1.0   # or your own registry
+          image: ghcr.io/vvipinthomas/guardianangel:1.1.1   # or your own registry
           ports: [{ containerPort: 4000, name: http }]
           env:
             - { name: GA_PUBLIC_URL, value: "https://ai.example.com" }       # CHANGE-ME

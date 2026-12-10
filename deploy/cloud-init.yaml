@@ -14,7 +14,7 @@ write_files:
   - path: /etc/guardianangel.env
     permissions: "0644"
     content: |
-      GA_VERSION=v1.1.0                         # CHANGE-ME: release tag to deploy
+      GA_VERSION=v1.1.1                         # CHANGE-ME: release tag to deploy
       GA_DOMAIN=ai.example.com                  # CHANGE-ME: DNS name pointing at this VM
       GA_PUBLIC_URL=https://ai.example.com      # CHANGE-ME: same name with https://
       GA_ALLOWED_HOSTS=ai.example.com
