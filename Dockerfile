@@ -1,6 +1,6 @@
 # GuardianAngel — self-hosted image with the scanners the crew uses.
 # Pin scanner versions (and update them on a schedule — outdated scanners miss new rules).
-FROM node:22-bookworm-slim
+FROM node:25-bookworm-slim
 
 ARG TRIVY_VERSION=0.77.0
 ARG GITLEAKS_VERSION=8.21.2
