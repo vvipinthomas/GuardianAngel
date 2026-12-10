@@ -505,6 +505,7 @@ GW.spend = async (el) => {
 
 // ---- Access: users & teams ----
 const ROLE_OPTS = [['developer', 'Developer — run jobs and agents, own keys'], ['security', 'Security — manage gateway, teams, guardrails, MCP, agents, repos; approve'], ['auditor', 'Auditor — read-only incl. audit log'], ['admin', 'Admin — everything (MFA required)']];
+const ACCESS = {}; // Access page tabs (users, teams, requests, sign-in) — declared before any tab registers itself
 VIEWS.access = async (m, tab) => {
   const isAdmin = ME.role === 'admin';
   tab = tab || (isAdmin ? 'users' : 'teams');
@@ -582,7 +583,6 @@ async function refreshMe() {
   $('.badge', a)?.remove();
   if (n) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = String(n); b.setAttribute('aria-label', `${n} waiting for approval`); a.append(b); }
 }
-const ACCESS = {};
 ACCESS.users = async (el) => {
   const [users, teams] = await Promise.all([api('/api/users'), api('/api/teams')]);
   const waiting = users.filter((u) => u.status !== 'active');

@@ -32,6 +32,17 @@ docker run --rm -v "$PWD:/app" -v /app/node_modules -w /app --entrypoint node gu
 
 `npm test` also works locally if you have `git` (scanner-dependent checks need Semgrep, Trivy, Gitleaks and OSV-Scanner on `PATH`).
 
+### Browser smoke test
+
+`test/ui-smoke.mjs` opens every console page and the main dialogs in headless Chrome or Edge against a fresh instance and fails on any script error. Run it whenever you touch `public/`:
+
+```bash
+docker run -d --name ga-ui -p 127.0.0.1:4100:4000 -e GA_PUBLIC_URL=http://localhost:4100 -e GA_ALLOWED_HOSTS=localhost:4100 guardianangel:latest
+TOKEN=$(docker logs ga-ui 2>&1 | sed -n 's/.*bootstrap token: \([^ │]*\).*/\1/p')
+node test/ui-smoke.mjs http://localhost:4100 "$TOKEN" "$(command -v google-chrome)" /tmp/ga-chrome
+docker rm -f ga-ui
+```
+
 ### Scan before you push
 
 CI runs these on every pull request; running them locally saves a round trip:

@@ -24,6 +24,10 @@ jobs:
           fetch-depth: 0            # full history for the secret scan
           persist-credentials: false
 
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Build image (includes Semgrep, Trivy, Gitleaks, OSV-Scanner)
@@ -46,6 +50,16 @@ jobs:
           docker run --rm -v "$PWD:/app:ro" -v /app/node_modules -w /app --entrypoint node guardianangel:ci \
             --disable-warning=ExperimentalWarning test/e2e.mjs
 
+      - name: Browser smoke test (every console page and main dialogs)
+        env:
+          UI_BROWSER_ARGS: --no-sandbox
+        run: |
+          docker run -d --name ga-ui -p 127.0.0.1:4100:4000 -e GA_PUBLIC_URL=http://localhost:4100 -e GA_ALLOWED_HOSTS=localhost:4100 guardianangel:ci
+          for i in $(seq 1 30); do docker logs ga-ui 2>&1 | grep -q 'bootstrap token' && break; sleep 1; done
+          TOKEN=$(docker logs ga-ui 2>&1 | sed -n 's/.*bootstrap token: \([^ │]*\).*/\1/p' | head -1)
+          node test/ui-smoke.mjs http://localhost:4100 "$TOKEN" "$(command -v google-chrome || command -v chromium)" "$RUNNER_TEMP/chrome-profile"
+          docker rm -f ga-ui
+
       - name: Semgrep (SAST)
         run: |
           docker run --rm -v "$PWD:/src:ro" -w /src -e SEMGREP_SEND_METRICS=off --entrypoint semgrep guardianangel:ci scan \
@@ -65,10 +79,6 @@ jobs:
 
       - name: OSV-Scanner (dependencies)
         run: docker run --rm -v "$PWD:/src:ro" --entrypoint osv-scanner guardianangel:ci -r /src
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 22
 
       - name: npm audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high
