@@ -21,6 +21,58 @@ One open-source, self-hosted app: an OpenAI-compatible **AI gateway** with SSO, 
 
 ---
 
+## ✨ Feature highlights
+
+<table>
+<tr><td width="50%" valign="top">
+
+**🔐 Identity & governance**
+- ✅ Microsoft Entra ID + any OpenID Connect SSO
+- ✅ Email self-registration (verify + approve)
+- ✅ Roles, teams, MFA with QR enrolment
+- ✅ Security policy: passwords, sessions, lockout, IP allow-list
+- ✅ Signed, tamper-evident audit log of every action
+
+**💸 Cost control**
+- ✅ Budgets per key, user **and** team — daily / weekly / monthly
+- ✅ *My usage* portal with trends and projections
+- ✅ Budget requests with one-click approvals (four-eyes rule)
+- ✅ Spend by model, key, user and team
+
+**🛡️ Privacy & guardrails**
+- ✅ PII pseudonymised before it leaves, restored in replies
+- ✅ Credentials and prompt injection blocked
+- ✅ Custom keyword/regex rules on prompts **and** replies
+- ✅ Zero-retention-only routing and data-region allow-lists
+
+</td><td width="50%" valign="top">
+
+**🔀 AI gateway**
+- ✅ One OpenAI-compatible endpoint, ~20 providers + any compatible server
+- ✅ Local models: Ollama, LM Studio, vLLM
+- ✅ Automatic fallback, cost-first routing, rate limits
+- ✅ Streaming, tools and embeddings
+
+**🧰 MCP & agents**
+- ✅ Approved-only MCP tools, hash-pinned
+- ✅ Automatic quarantine of poisoned or changed tools
+- ✅ Agents with skills, budgets, step limits and a kill switch
+
+**🩺 Security crew**
+- ✅ Semgrep, Trivy, Gitleaks, OSV-Scanner + offline engines
+- ✅ Smallest safe fix, verified against your tests
+- ✅ Breaking fixes isolated by bisect and withheld
+- ✅ Legacy-safe mode for end-of-life stacks
+- ✅ PRs/MRs on GitHub and GitLab — humans merge
+
+**🔑 Keys & deployment**
+- ✅ No secret files: cloud KMS, passphrase or recovery kit
+- ✅ Post-quantum ML-KEM-768 + ML-DSA-65
+- ✅ Docker, AWS, Azure, Google Cloud, Kubernetes, Cloudflare
+
+</td></tr>
+</table>
+
 ## Why GuardianAngel?
 
 Every team now uses AI, and every security team is drowning in findings. The tools in between have become the problem:

@@ -90,7 +90,7 @@ const strArr = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map((s
 const routes = [];
 const R = (method, pattern, handler, opt = {}) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), handler, opt });
 
-R('GET', '/health', () => (READY ? { ok: true, version: '1.0.0', killswitch: killed() } : { ok: true, locked: true, version: '1.0.0' }), { auth: 'none' });
+R('GET', '/health', () => (READY ? { ok: true, version: VERSION, killswitch: killed() } : { ok: true, locked: true, version: VERSION }), { auth: 'none' });
 
 // ---- keystore: unlock while locked; slot management (admin) ----
 R('GET', '/api/vault/state', () => ({ locked: !READY }), { auth: 'none' });

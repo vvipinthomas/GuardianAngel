@@ -76,3 +76,13 @@
 .cta { background: var(--night); color: #EEF0F8; text-align: center; }
 .cta h2 { color: #FFFDF7; } .cta .lede { color: #C9CCDA; margin: 14px auto 28px; }
 .cta .row { justify-content: center; } .cta .btn { border-color: #3A4266; background: transparent; color: #EEF0F8; } .cta .btn.gold { background: #D9A441; color: #15171F; border-color: #D9A441; }
+
+/* Feature checklist */
+.feature-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 36px; }
+.feature-list > div { background: var(--surface, #fff); border: 1px solid var(--line, #e2dbc9); border-radius: 16px; padding: 20px 22px; }
+.feature-list h3 { margin: 0 0 10px; font-size: 1.05rem; }
+.feature-list ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.feature-list li { padding-left: 24px; position: relative; font-size: .95rem; }
+.feature-list li::before { content: "✓"; position: absolute; left: 0; color: #256A42; font-weight: 700; }
+@media (max-width: 1000px) { .feature-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .feature-list { grid-template-columns: 1fr; } }

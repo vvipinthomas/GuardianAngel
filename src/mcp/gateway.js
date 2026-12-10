@@ -54,7 +54,7 @@ async function rpc(server, method, params, isNotification = false) {
 
 async function connect(server) {
   sessions.delete(server.id);
-  const r = await rpc(server, 'initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'GuardianAngel', version: '1.0.0' } });
+  const r = await rpc(server, 'initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'GuardianAngel', version: '1.1.0' } });
   await rpc(server, 'notifications/initialized', null, true);
   return r;
 }
@@ -156,7 +156,7 @@ export async function handleMcpRpc(vkey, msg) {
   const allow = JSON.parse(vkey.mcp_tools || '[]');
   const reply = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
   switch (msg.method) {
-    case 'initialize': return reply({ protocolVersion: PROTOCOL, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'GuardianAngel MCP Gateway', version: '1.0.0' } });
+    case 'initialize': return reply({ protocolVersion: PROTOCOL, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'GuardianAngel MCP Gateway', version: '1.1.0' } });
     case 'notifications/initialized': return null;
     case 'ping': return reply({});
     case 'tools/list': return reply({ tools: visibleTools(allow).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
