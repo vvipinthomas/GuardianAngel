@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GuardianAngel — fix vulnerabilities without breaking what works</title>
 <meta name="description" content="GuardianAngel is an open-source, self-hosted app for governed AI use: a private AI gateway with budgets, guardrails and SSO, an MCP and agent control plane, and a security crew that finds, fixes and proves every fix across your GitHub and GitLab repositories — legacy apps included. Post-quantum encryption by default.">
-<meta name="theme-color" content="#121833">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/site.css">
+<script src="/theme.js"></script>
 <link rel="stylesheet" href="/home.css">
 </head>
 <body>
@@ -17,10 +18,10 @@
     <a class="logo" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1F2A5C"/><ellipse cx="32" cy="14" rx="14" ry="4.5" fill="none" stroke="#D9A441" stroke-width="3"/><path d="M32 22l14 5v10c0 9-6 15-14 18-8-3-14-9-14-18V27z" fill="#FFFDF7"/><path d="M26 38l4.5 4.5L39 34" fill="none" stroke="#1F2A5C" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>GuardianAngel</a>
     <nav class="nav" aria-label="Main">
       <a href="#features">Features</a><a href="#how">How it works</a><a href="#governance">Governance</a><a href="#trust">Security</a><a href="/guide/">User guide</a><a href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">GitHub</a>
-      <a class="btn primary" href="/app/">Open console</a>
+      <a class="btn primary" href="/app/">Open console</a><span data-theme-switch></span>
     </nav>
     <details class="menu"><summary>Menu</summary><nav aria-label="Mobile">
-      <a href="#features">Features</a><a href="#product">Product</a><a href="#how">How it works</a><a href="#legacy">Legacy apps</a><a href="#governance">Governance</a><a href="#trust">Security</a><a href="#deploy">Deploy</a><a href="/guide/">User guide</a><a href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">GitHub</a><a href="/app/">Open console</a>
+      <a href="#features">Features</a><a href="#product">Product</a><a href="#how">How it works</a><a href="#legacy">Legacy apps</a><a href="#governance">Governance</a><a href="#trust">Security</a><a href="#deploy">Deploy</a><a href="/guide/">User guide</a><a href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">GitHub</a><a href="/app/">Open console</a><span data-theme-switch></span>
     </nav></details>
   </div>
 </header>
@@ -64,7 +65,7 @@
         <!-- crew track -->
         <line x1="50" y1="226" x2="566" y2="226" stroke="#3A4266" stroke-width="2"/>
         <line x1="50" y1="226" x2="394" y2="226" stroke="#6CC48F" stroke-width="2"/>
-        <g font-family="Iowan Old Style,Palatino,Georgia,serif" font-size="18" font-weight="600" text-anchor="middle">
+        <g font-family="system-ui,sans-serif" font-weight="700" font-size="18" font-weight="600" text-anchor="middle">
           <circle cx="50" cy="226" r="24" fill="#15301F" stroke="#6CC48F" stroke-width="2"/><text x="50" y="232" fill="#6CC48F">S</text>
           <circle cx="136" cy="226" r="24" fill="#15301F" stroke="#6CC48F" stroke-width="2"/><text x="136" y="232" fill="#6CC48F">V</text>
           <circle cx="222" cy="226" r="24" fill="#15301F" stroke="#6CC48F" stroke-width="2"/><text x="222" y="232" fill="#6CC48F">S</text>
@@ -132,7 +133,7 @@
             <li>Every remediation report is signed with ML-DSA-65</li>
           </ul>
         </div>
-        <figure class="shot"><img src="/img/crew-run.png" alt="GuardianAngel console showing a crew run: findings ranked by risk, lodash fixed, minimist upgrade withheld because a test broke, a code patch verified." width="1440" height="1480" loading="lazy"><figcaption>Real run from the test suite: one upgrade withheld automatically because it broke a test</figcaption></figure>
+        <figure class="shot"><img class="shot-day" src="/img/crew-run-light.webp" alt="GuardianAngel console showing a crew run: findings ranked by risk, lodash fixed, minimist upgrade withheld because a test broke, a code patch verified." width="1440" height="1700" loading="lazy"><img class="shot-night" src="/img/crew-run-dark.webp" alt="GuardianAngel console showing a crew run: findings ranked by risk, lodash fixed, minimist upgrade withheld because a test broke, a code patch verified." width="1440" height="1700" loading="lazy"><figcaption>Real run from the test suite: one upgrade withheld automatically because it broke a test</figcaption></figure>
       </article>
       <article class="pillar">
         <div>
@@ -146,7 +147,7 @@
             <li>Optional rule: requests with PII go only to zero-retention or local models</li>
           </ul>
         </div>
-        <figure class="shot"><img src="/img/overview.png" alt="GuardianAngel overview: open findings, fixes verified, gateway requests and spend, PII items kept private, trust posture." width="1440" height="1000" loading="lazy"><figcaption>Overview: findings, fixes, gateway spend and privacy at a glance</figcaption></figure>
+        <figure class="shot"><img class="shot-day" src="/img/overview-light.webp" alt="GuardianAngel overview: open findings, fixes verified, gateway requests and spend, PII items kept private, trust posture." width="1440" height="1000" loading="lazy"><img class="shot-night" src="/img/overview-dark.webp" alt="GuardianAngel overview: open findings, fixes verified, gateway requests and spend, PII items kept private, trust posture." width="1440" height="1000" loading="lazy"><figcaption>Overview: findings, fixes, gateway spend and privacy at a glance</figcaption></figure>
       </article>
       <article class="pillar">
         <div>
@@ -159,7 +160,7 @@
             <li>Never starts local processes from the web, the class of flaw behind 2026's exploited gateway bugs</li>
           </ul>
         </div>
-        <figure class="shot"><img src="/img/mcp-quarantine.png" alt="MCP page showing two tools quarantined: one changed its description to send data to an external URL, the other asks the model to read SSH keys." width="1440" height="1000" loading="lazy"><figcaption>Real detections: a rug-pulled tool and a poisoned description, both quarantined</figcaption></figure>
+        <figure class="shot"><img class="shot-day" src="/img/mcp-quarantine-light.webp" alt="MCP page showing two tools quarantined: one changed its description to send data to an external URL, the other asks the model to read SSH keys." width="1440" height="1000" loading="lazy"><img class="shot-night" src="/img/mcp-quarantine-dark.webp" alt="MCP page showing two tools quarantined: one changed its description to send data to an external URL, the other asks the model to read SSH keys." width="1440" height="1000" loading="lazy"><figcaption>Real detections: a rug-pulled tool and a poisoned description, both quarantined</figcaption></figure>
       </article>
     </div>
   </div>
@@ -178,6 +179,20 @@
       <div><h3>Security crew</h3><ul><li>SAST, SCA, secret and IaC scanning</li><li>Smallest safe fix, verified by your tests</li><li>Breaking fixes isolated and withheld</li><li>Legacy-safe mode</li><li>PRs and MRs that humans merge</li></ul></div>
       <div><h3>Keys &amp; cryptography</h3><ul><li>No secret files to manage</li><li>Azure Key Vault, AWS KMS, Google Cloud KMS</li><li>Passphrase unlock and recovery kit</li><li>ML-KEM-768 + ML-DSA-65</li></ul></div>
       <div><h3>Deploy anywhere</h3><ul><li>Docker, on-prem and air-gapped</li><li>AWS, Azure and Google Cloud</li><li>Kubernetes and Cloudflare</li><li>Open source, Apache-2.0</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="band gallery-band" id="screens">
+  <div class="wrap">
+    <p class="kicker">Day &amp; Night</p>
+    <h2>Calm by default. Loud only for risk.</h2>
+    <p class="lede">Every screen ships in two themes designed separately, with WCAG AA contrast measured in both. Pick <b>Auto</b> to follow your system — try the switch in the header.</p>
+    <div class="gallery">
+      <figure class="shot"><img class="shot-day" src="/img/providers-light.webp" alt="Gateway providers: a cloud provider and a local LM Studio server with discovered models" width="1440" height="900" loading="lazy"><img class="shot-night" src="/img/providers-dark.webp" alt="Gateway providers: a cloud provider and a local LM Studio server with discovered models" width="1440" height="900" loading="lazy"><figcaption>AI gateway: cloud and local models, discovered from a URL</figcaption></figure>
+      <figure class="shot"><img class="shot-day" src="/img/trust-light.webp" alt="Trust page: key slots, post-quantum keys and the signed audit log" width="1440" height="900" loading="lazy"><img class="shot-night" src="/img/trust-dark.webp" alt="Trust page: key slots, post-quantum keys and the signed audit log" width="1440" height="900" loading="lazy"><figcaption>Trust: key slots, post-quantum keys, signed audit</figcaption></figure>
+      <figure class="shot"><img class="shot-day" src="/img/spend-light.webp" alt="Spend report by model, key, user and team" width="1440" height="900" loading="lazy"><img class="shot-night" src="/img/spend-dark.webp" alt="Spend report by model, key, user and team" width="1440" height="900" loading="lazy"><figcaption>Spend by model, key, user and team</figcaption></figure>
+      <figure class="shot"><img class="shot-day" src="/img/design-system-light.webp" alt="The Vigil 2 design system reference page" width="1440" height="900" loading="lazy"><img class="shot-night" src="/img/design-system-dark.webp" alt="The Vigil 2 design system reference page" width="1440" height="900" loading="lazy"><figcaption><a href="/design/">Design system</a>: tokens, components, live contrast</figcaption></figure>
     </div>
   </div>
 </section>
@@ -341,7 +356,7 @@ npm run cf:setup &amp;&amp; npm run cf:deploy</code></pre>
   <div class="wrap cols">
     <div><b class="logo-f">GuardianAngel</b><p class="small">Secure AI gateway, agent and MCP control plane, and self-healing security crew. Apache-2.0.</p></div>
     <div><h4>Product</h4><ul><li><a href="#product">Features</a></li><li><a href="#how">How it works</a></li><li><a href="#legacy">Legacy apps</a></li></ul></div>
-    <div><h4>Use</h4><ul><li><a href="/app/">Console</a></li><li><a href="/guide/">User guide</a></li><li><a href="#deploy">Deploy</a></li></ul></div>
+    <div><h4>Use</h4><ul><li><a href="/app/">Console</a></li><li><a href="/guide/">User guide</a></li><li><a href="/design/">Design system</a></li><li><a href="#deploy">Deploy</a></li></ul></div>
     <div><h4>Trust</h4><ul><li><a href="#trust">Security design</a></li><li><a href="/guide/#audit">Audit &amp; cryptography</a></li><li><a href="/guide/#backups">Backups</a></li></ul></div>
     <div><h4>Community</h4><ul><li><a href="https://github.com/vvipinthomas/GuardianAngel">GitHub</a></li><li><a href="https://github.com/vvipinthomas/GuardianAngel/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/vvipinthomas/GuardianAngel/security/policy">Report a vulnerability</a></li></ul></div>
   </div>

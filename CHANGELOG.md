@@ -8,6 +8,21 @@ Security hardening and Canadian privacy release. **Upgrade note:** Docker Compos
 (see the Quick start in the README for Linux/macOS and Windows PowerShell commands), and Kubernetes needs the `guardianangel-runner` secret (see the
 manifest header).
 
+### Design & experience
+- **Vigil 2 design system.** One token file (`public/tokens.css`) now drives the console, home page and user guide:
+  modern system-UI type, a 4-pt spacing grid, consistent radii, elevation and motion. Refreshed buttons, inputs,
+  chips, tables, tabs, dialogs (animated, blurred backdrop), toasts, nav and empty states. See
+  [docs/design-system.md](docs/design-system.md) and the live reference page at `/design/`.
+- **Day and Night themes**, designed separately, with an Auto / Day / Night switch on every page (console sidebar,
+  phone top bar, sign-in screens, site and guide headers). Applied before first paint, remembered per browser,
+  follows the OS in Auto and syncs across tabs.
+- **Accessibility measured:** all 58 token pairs meet WCAG 2.2 AA in both themes (`npm run contrast`); two-ring
+  focus outline; reduced-motion support; status never shown by colour alone.
+- **New screenshots** in both themes (overview, crew run, MCP quarantine, providers, spend, trust, phone, design
+  system), captured from a seeded demo instance (`test/demo.mjs`, `test/shots.mjs`); WebP, about a third the size.
+- Key features highlighted in the README (screenshot gallery), the guide (feature grid, new *Themes & accessibility*
+  section) and the home page (Day & Night gallery).
+
 ### Security
 - **Isolated runner for repository code.** A repository's install, build and test commands now run in a separate
   runner container (different user, no access to the keyring or database, no GuardianAngel secrets). Before, they ran

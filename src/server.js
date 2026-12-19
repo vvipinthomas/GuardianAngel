@@ -573,7 +573,7 @@ async function webhook(req, res, forge) {
 }
 
 // ---------------- static ----------------
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 function serveStatic(req, res, url) {
   const pub = path.join(ROOT, 'public');
   let f; try { f = path.normalize(path.join(pub, decodeURIComponent(url.pathname))); } catch { return send(res, 400, 'Bad path'); }

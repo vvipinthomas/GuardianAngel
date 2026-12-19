@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Design system — GuardianAngel</title>
+<meta name="description" content="Vigil 2, the GuardianAngel design system: tokens, Day and Night themes, components and measured accessibility.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/design/design.css">
+<script src="/theme.js"></script>
+<script src="/design/design.js" defer></script>
+</head>
+<body>
+<header class="ds-top">
+  <a class="ds-brand" href="/"><svg class="halo-mark" viewBox="0 0 40 40" aria-hidden="true"><ellipse class="ring" cx="20" cy="7" rx="10" ry="3.4"/><path class="shield" d="M20 12l11 4v8c0 7-5 11.5-11 13.5C14 35.5 9 31 9 24v-8z"/></svg><span>GuardianAngel <span class="muted">/ Design system</span></span></a>
+  <nav class="ds-links" aria-label="Main"><a href="/">Home</a><a href="/guide/">User guide</a><a href="/app/">Console</a><span data-theme-switch></span></nav>
+</header>
+
+<div class="ds-layout">
+<nav class="ds-toc" aria-label="On this page">
+  <a href="#principles">Principles</a><a href="#themes">Day &amp; Night</a><a href="#color">Colour</a><a href="#type">Typography</a><a href="#space">Space, shape, depth</a><a href="#components">Components</a><a href="#patterns">Signature patterns</a><a href="#a11y">Accessibility</a><a href="#use">Using it</a>
+</nav>
+<main class="ds-main">
+  <section class="ds-hero">
+    <div class="eyebrow">Vigil 2 · design system</div>
+    <h1>Calm by default. Loud only for risk.</h1>
+    <p class="ds-lede">The tokens, themes and components behind every GuardianAngel screen. A security tool is opened when something needs attention, so the interface stays quiet until it matters and then says exactly what needs a person.</p>
+    <div class="row"><span class="chip watch">2 themes, designed separately</span><span class="chip ok">WCAG 2.2 AA, measured live below</span><span class="chip">No web fonts · strict CSP</span><span class="chip">One token file</span></div>
+  </section>
+
+  <section id="principles">
+    <h2 class="ds-h">Principles</h2>
+    <div class="grid g4">
+      <div class="card"><h3>Calm surfaces</h3><p class="muted small">Neutral backgrounds and hairlines. Colour is earned. A screen with nothing wrong looks quiet.</p></div>
+      <div class="card"><h3>Three voices</h3><p class="muted small"><b class="ds-watch">Watch</b> indigo marks action and selection. <b class="ds-halo">Halo</b> gold marks what needs a person. Severity colours appear only for findings and failures.</p></div>
+      <div class="card"><h3>Evidence first</h3><p class="muted small">Numbers use tabular figures; hashes and keys wrap inside their box; every state has a text label, never colour alone.</p></div>
+      <div class="card"><h3>Tokens only</h3><p class="muted small">Components never use raw colours. Day and Night swap tokens and nothing else, so a new component is themed for free.</p></div>
+    </div>
+  </section>
+
+  <section id="themes">
+    <h2 class="ds-h">Day &amp; Night</h2>
+    <p class="muted">Night is not an inverted Day. It has its own lifted indigo and gold, softer severity hues and inset highlights instead of drop shadows, so both themes keep the same hierarchy and contrast. <b>Auto</b> follows the operating system and switches live; the choice is remembered per browser and kept in sync across tabs.</p>
+    <div class="ds-pair">
+      <div class="ds-panel" data-theme="light" data-sample></div>
+      <div class="ds-panel" data-theme="dark" data-sample></div>
+    </div>
+  </section>
+
+  <section id="color">
+    <h2 class="ds-h">Colour</h2>
+    <p class="muted">Each swatch shows Day (left) and Night (right) with the measured value. Every token is defined once in <code>/tokens.css</code>.</p>
+    <div id="swatches" class="ds-swatches"></div>
+  </section>
+
+  <section id="type">
+    <h2 class="ds-h">Typography</h2>
+    <p class="muted">System UI fonts (Inter where installed, Segoe UI Variable, SF Pro, Roboto), so pages are fast and allowed under a strict content-security policy. Display sizes use tight tracking; body text uses 1.55 line height.</p>
+    <div class="card ds-type">
+      <div><span class="xs muted mono">--t-4xl · 46</span><div class="ds-t4xl">Nothing ships without proof</div></div>
+      <div><span class="xs muted mono">--t-3xl · 34</span><div class="ds-t3xl">Everything watched</div></div>
+      <div><span class="xs muted mono">--t-2xl · 26</span><div class="ds-t2xl">Crew run · claims-portal</div></div>
+      <div><span class="xs muted mono">--t-xl · 20</span><div class="ds-txl">Findings ranked by risk</div></div>
+      <div><span class="xs muted mono">--t-lg · 17</span><div class="ds-tlg">Verifier re-ran 14 tests</div></div>
+      <div><span class="xs muted mono">--t-md · 15</span><div>Body text. Every fix arrives as a pull request with proof that nothing broke.</div></div>
+      <div><span class="xs muted mono">--t-sm · 13</span><div class="small">Secondary text, table cells and labels.</div></div>
+      <div><span class="xs muted mono">--t-xs · 12</span><div class="xs">Captions, timestamps, eyebrow labels.</div></div>
+      <div><span class="xs muted mono">--font-mono</span><div class="mono">ML-DSA-65 · sha256:9f2c…e71a</div></div>
+    </div>
+  </section>
+
+  <section id="space">
+    <h2 class="ds-h">Space, shape, depth</h2>
+    <div class="grid g3">
+      <div class="card"><h3>Space · 4-pt grid</h3><div id="space-scale" class="ds-space"></div></div>
+      <div class="card"><h3>Radius</h3><div class="ds-radii"><div class="r1">r1 · 6</div><div class="r2">r2 · 10</div><div class="r3">r3 · 14</div><div class="r4">r4 · 20</div></div></div>
+      <div class="card"><h3>Elevation</h3><div class="ds-elev"><div class="e1">shadow-1 · cards</div><div class="e2">shadow-2 · hover, popovers</div><div class="e3">shadow-3 · dialogs, toasts</div></div></div>
+    </div>
+    <p class="muted small mt">Motion: 120 ms for hover and press, 200 ms for dialogs and toasts, 320 ms for page entry and theme changes, all on one ease-out curve. With “reduce motion” turned on, animations are effectively switched off.</p>
+  </section>
+
+  <section id="components">
+    <h2 class="ds-h">Components</h2>
+    <div class="grid g2">
+      <div class="card"><div class="card-head"><h3>Buttons</h3><span class="chip">.btn</span></div>
+        <div class="row"><button class="btn primary" type="button">Protect repository</button><button class="btn" type="button">Connect a model</button><button class="btn ghost" type="button">Cancel</button></div>
+        <div class="row mt"><button class="btn halo" type="button">Review 3 waiting</button><button class="btn danger" type="button">Revoke key</button><button class="btn sm" type="button">Small</button><button class="btn" type="button" disabled>Disabled</button></div>
+        <p class="xs muted mt">One primary action per view. Danger buttons always confirm. Minimum target 30 px (sm), 38 px default.</p></div>
+      <div class="card"><div class="card-head"><h3>Status &amp; severity</h3><span class="chip">.chip · .sev</span></div>
+        <div class="row"><span class="chip ok">verified</span><span class="chip watch">running</span><span class="chip halo">needs review</span><span class="chip">queued</span></div>
+        <div class="row mt"><span class="chip sev sev-critical">critical</span><span class="chip sev sev-high">high</span><span class="chip sev sev-medium">medium</span><span class="chip sev sev-low">low</span></div>
+        <div class="sevbar mt" aria-label="2 critical, 5 high, 7 medium, 4 low"><span class="critical ds-w10"></span><span class="high ds-w28"></span><span class="medium ds-w40"></span><span class="low ds-w22"></span></div>
+        <p class="xs muted mt">Severity always carries its word; the square marker keeps it readable for colour-blind users.</p></div>
+      <div class="card"><div class="card-head"><h3>Form controls</h3><span class="chip">label.f</span></div>
+        <form class="form" action="#">
+          <label class="f">Model server URL<input value="http://localhost:1234" aria-describedby="hint1"></label>
+          <span id="hint1" class="xs muted">The models load automatically from this URL.</span>
+          <div class="grid g2"><label class="f">Provider<select><option>LM Studio</option><option>Ollama</option><option>OpenAI-compatible</option></select></label><label class="f">Budget (USD / month)<input inputmode="decimal" value="120"></label></div>
+          <div class="row spread"><label class="check"><input type="checkbox" checked> Zero data retention</label><div class="kill ds-kill"><span>Kill switch</span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Kill switch demo" data-demo-switch></button></div></div>
+        </form></div>
+      <div class="card"><div class="card-head"><h3>Tabs, meter, banner</h3><span class="chip">.tabs</span></div>
+        <div class="tabs" role="tablist"><button role="tab" aria-selected="true" type="button">Providers</button><button role="tab" aria-selected="false" type="button">Routes</button><button role="tab" aria-selected="false" type="button">Keys</button><button role="tab" aria-selected="false" type="button">Guardrails</button></div>
+        <div class="small">Team budget · $312 of $400</div><div class="meter"><span class="warn ds-w78"></span></div>
+        <div class="banner mt"><b>2 MCP tools quarantined.</b> A tool changed its description after approval.</div>
+        <div class="banner danger"><b>Kill switch is ON.</b> Agents and new jobs are stopped.</div></div>
+    </div>
+    <div class="table-wrap mt"><table>
+      <thead><tr><th>Finding</th><th>Severity</th><th>Agent</th><th>Outcome</th><th class="num">Tests</th></tr></thead>
+      <tbody>
+        <tr><td><b>Command injection</b> <span class="muted mono xs">index.js:6</span></td><td><span class="chip sev sev-critical">critical</span></td><td>Medic</td><td><span class="chip ok">fixed &amp; verified</span></td><td class="num">14 / 14</td></tr>
+        <tr><td><b>lodash</b> 4.17.15 → 4.17.21</td><td><span class="chip sev sev-high">high</span></td><td>Medic</td><td><span class="chip ok">fixed &amp; verified</span></td><td class="num">14 / 14</td></tr>
+        <tr><td><b>minimist</b> 1.2.0 → 1.2.6</td><td><span class="chip sev sev-medium">medium</span></td><td>Verifier</td><td><span class="chip halo">withheld: broke a test</span></td><td class="num">13 / 14</td></tr>
+        <tr><td><b>AWS access key</b> in source</td><td><span class="chip sev sev-high">high</span></td><td>Sentinel</td><td><span class="chip watch">rotate first, then remove</span></td><td class="num">—</td></tr>
+      </tbody></table></div>
+  </section>
+
+  <section id="patterns">
+    <h2 class="ds-h">Signature patterns</h2>
+    <div class="grid g2">
+      <div class="card"><div class="card-head"><h3>The crew</h3><span class="chip">.crew · .agent</span></div>
+        <div class="crew">
+          <div class="agent done"><div class="avatar"><svg class="ring" viewBox="0 0 62 62"><circle cx="31" cy="31" r="29"/></svg>S</div><div class="name">Scout</div><div class="role">maps the repo</div></div>
+          <div class="agent done"><div class="avatar"><svg class="ring" viewBox="0 0 62 62"><circle cx="31" cy="31" r="29"/></svg>Se</div><div class="name">Sentinel</div><div class="role">scans</div></div>
+          <div class="agent active"><div class="avatar"><svg class="ring" viewBox="0 0 62 62"><circle cx="31" cy="31" r="29"/></svg>M</div><div class="name">Medic</div><div class="role">writes the fix</div></div>
+          <div class="agent"><div class="avatar"><svg class="ring" viewBox="0 0 62 62"><circle cx="31" cy="31" r="29"/></svg>V</div><div class="name">Verifier</div><div class="role">proves it</div></div>
+        </div>
+        <p class="xs muted mt">A gold orbit marks the agent at work; green marks finished. The ring animation stops with reduced motion.</p></div>
+      <div class="card"><div class="card-head"><h3>Evidence &amp; keys</h3><span class="chip">.evidence · .keybox</span></div>
+        <div class="evidence"><div><div class="xs muted">Before</div><b>13 of 14 tests</b></div><div class="arrow">→</div><div class="side-b"><div class="xs muted">After fix</div><b>14 of 14 tests</b></div></div>
+        <div class="xs muted mt">ML-DSA-65 public key</div>
+        <pre class="keybox" id="keydemo"></pre></div>
+    </div>
+  </section>
+
+  <section id="a11y">
+    <h2 class="ds-h">Accessibility</h2>
+    <div class="grid g3 mb">
+      <div class="card flat"><h3>Contrast</h3><p class="muted small">Body text ≥ 4.5:1, large text and UI boundaries ≥ 3:1, in both themes. The table below is measured live from the tokens this page is using.</p></div>
+      <div class="card flat"><h3>Keyboard &amp; focus</h3><p class="muted small">Every control is reachable by keyboard. Focus shows as a two-ring outline (surface + indigo) that stays visible on any background.</p></div>
+      <div class="card flat"><h3>Motion &amp; colour</h3><p class="muted small">Animations respect “reduce motion”. State is never shown by colour alone; chips and severities always carry words.</p></div>
+    </div>
+    <div class="table-wrap"><table id="contrast"><thead><tr><th>Pair</th><th>Use</th><th class="num">Day</th><th class="num">Night</th><th class="num">Needs</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section id="use">
+    <h2 class="ds-h">Using it</h2>
+    <div class="grid g2">
+      <div class="card"><h3>In a page</h3><pre class="code">&lt;link rel="stylesheet" href="/tokens.css"&gt;
+&lt;link rel="stylesheet" href="/app.css"&gt;      &lt;!-- or /site.css --&gt;
+&lt;script src="/theme.js"&gt;&lt;/script&gt;           &lt;!-- in &lt;head&gt;: no flash --&gt;
+
+&lt;span data-theme-switch&gt;&lt;/span&gt;            &lt;!-- Auto / Day / Night --&gt;
+&lt;section data-theme="dark"&gt;…&lt;/section&gt;    &lt;!-- force a region --&gt;</pre></div>
+      <div class="card"><h3>From script</h3><pre class="code">GATheme.mode            // "auto" | "light" | "dark"
+GATheme.theme           // resolved: "light" | "dark"
+GATheme.set('dark')     // remembered per browser
+addEventListener('ga-theme', (e) =&gt; e.detail.theme)</pre>
+      <p class="xs muted mt">New component? Use only <code>var(--…)</code> tokens, check it in both themes on this page, and add any new text/background pair to the contrast list in <code>docs/design-system.md</code>.</p></div>
+    </div>
+  </section>
+</main>
+</div>
+</body>
+</html>

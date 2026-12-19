@@ -8,7 +8,8 @@ const raw = (s) => ({ __raw: s });
 const fmt = { money: (n) => '$' + (+n || 0).toFixed((+n || 0) < 1 ? 4 : 2), num: (n) => (+n || 0).toLocaleString(), ago: (t) => { if (!t) return '—'; const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`; }, time: (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }) };
 let ME = null, CSRF = '';
 
-try { const t = localStorage.getItem('ga-theme'); if (t) document.documentElement.dataset.theme = t; else if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark'; } catch {}
+// Theme (Auto / Day / Night) is applied before first paint by /theme.js; switches mount into [data-theme-switch].
+const mountTheme = () => window.GATheme?.mount();
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { method: opts.method || (opts.body ? 'POST' : 'GET'), credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(CSRF ? { 'x-csrf-token': CSRF } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
@@ -71,7 +72,7 @@ const MS_LOGO = '<svg viewBox="0 0 21 21" width="18" height="18" aria-hidden="tr
 async function authFlow(opts = {}) {
   const app = $('#app');
   const setup = await api('/api/setup');
-  const shell = (inner) => { app.innerHTML = `<div class="auth-wrap"><div class="card auth-card"><div class="brand">${MARK}<div><div class="brand-name">GuardianAngel</div><div class="brand-sub">AI gateway · agent harness · self-healing security</div></div></div>${inner}</div></div>`; };
+  const shell = (inner) => { app.innerHTML = `<div class="auth-wrap"><div class="auth-theme" data-theme-switch></div><div class="card auth-card"><div class="brand">${MARK}<div><div class="brand-name">GuardianAngel</div><div class="brand-sub">AI gateway · agent harness · self-healing security</div></div></div>${inner}</div></div>`; };
   if (setup.needsSetup) {
     shell(h`<h2>First-run setup</h2><p class="muted small">Paste the one-time bootstrap token printed in the server log. There are no default credentials.</p>
       <form class="form" id="f"><label class="f">Bootstrap token<input name="token" required autocomplete="off"></label><label class="f">Admin email<input name="email" type="email" required></label><label class="f">Password (12+ characters)<input name="password" type="password" minlength="12" required autocomplete="new-password"></label><button class="btn primary">Create admin</button></form>`);
@@ -116,7 +117,7 @@ async function authFlow(opts = {}) {
 }
 async function enrollScreen() {
   const r = await api('/api/mfa/enroll', { body: {} });
-  $('#app').innerHTML = h`<div class="auth-wrap"><div class="card auth-card"><div class="brand">${raw(MARK)}<div class="brand-name">Protect your account</div></div>
+  $('#app').innerHTML = h`<div class="auth-wrap"><div class="auth-theme" data-theme-switch></div><div class="card auth-card"><div class="brand">${raw(MARK)}<div class="brand-name">Protect your account</div></div>
     <p class="small">Multi-factor sign-in is required for your account. Scan this QR code with Google Authenticator, 1Password, Authy or Microsoft Authenticator:</p>
     <div class="qr">${raw(qrSvg(r.otpauth, { label: 'QR code to add GuardianAngel to your authenticator app' }))}</div>
     <details class="small"><summary>Can't scan? Enter the key manually</summary><pre class="code">${r.secret.replace(/(.{4})/g, '$1 ').trim()}</pre><p class="xs muted">Or import: <span class="mono">${r.otpauth}</span></p></details>
@@ -131,13 +132,15 @@ function renderShell() {
   const pages = PAGES.filter(([k]) => k !== 'access' || canManage());
   $('#app').innerHTML = h`<div class="shell"><aside class="side"><div class="brand">${raw(MARK)}<div><div class="brand-name">GuardianAngel</div><div class="brand-sub">Vigil for your software</div></div></div>
     <nav class="nav" aria-label="Main">${raw(pages.map(([k, l]) => { const n = k === 'access' ? (ME.pending?.budgetRequests || 0) + (ME.pending?.registrations || 0) : 0; return `<a href="#/${k}" data-page="${k}">${icon(k)}<span>${l}</span>${n ? `<span class="badge" aria-label="${n} waiting for approval">${n}</span>` : ''}</a>`; }).join(''))}</nav>
-    <div class="side-foot"><div class="row small"><a href="/">Home</a><a href="/guide/" target="_blank" rel="noopener">User guide</a></div><div class="kill" id="kill"><span>Agent kill switch</span><button class="switch" role="switch" aria-checked="false" aria-label="Kill switch"></button></div>
+    <div class="side-foot"><div class="links"><a href="/">Home</a><a href="/guide/" target="_blank" rel="noopener">Guide</a><a href="/design/" target="_blank" rel="noopener">Design</a>${raw(ME.hasPassword ? '<button class="linkish" id="pw" type="button" title="Change your password">Password</button>' : '')}</div><div class="kill" id="kill"><span>Agent kill switch</span><button class="switch" role="switch" aria-checked="false" aria-label="Kill switch"></button></div>
     ${raw(ME.budget?.budget > 0 ? h`<div class="small"><div class="xs muted">Your budget</div>${raw(meter(ME.budget.spent, ME.budget.budget, ME.budget.period))}</div>` : '')}
-    <div class="row spread small"><span class="muted">${ME.email}</span><span class="row">${raw(ME.hasPassword ? '<button class="btn ghost sm" id="pw" title="Change your password">Password</button>' : '')}<button class="btn ghost sm" id="theme" title="Switch light/dark">Theme</button><button class="btn ghost sm" id="out">Sign out</button></span></div></div></aside><main id="main"></main></div>`;
+    <div class="who"><span class="av" aria-hidden="true">${(ME.email || '?').slice(0, 1)}</span><span class="em" title="${ME.email}">${ME.email}</span><span class="chip">${ME.role}</span></div>
+    <div class="row spread"><span data-theme-switch></span><button class="btn ghost sm" id="out">Sign out</button></div></div></aside>
+    <main><div class="mobile-top"><div class="brand-name row">${raw(MARK)}GuardianAngel</div><div class="row"><span data-theme-switch></span><button class="btn ghost sm" id="out-m">Sign out</button></div></div><div id="main"></div></main></div>`;
+  mountTheme();
   applyDims($('.side'));
   if ($('#pw')) $('#pw').onclick = () => modal('Change your password', h`<label class="f">Current password<input name="current" type="password" required autocomplete="current-password"></label><label class="f">New password<input name="password" type="password" minlength="12" required autocomplete="new-password"></label><p class="xs muted">Your other signed-in sessions are signed out.</p>`, { submit: 'Change password', onSubmit: async (d) => { await api('/api/me/password', { body: d }); toast('Password changed'); } });
-  $('#out').onclick = guard(async () => { await api('/api/logout', { body: {} }); location.hash = ''; location.reload(); });
-  $('#theme').onclick = () => { const d = document.documentElement; d.dataset.theme = d.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('ga-theme', d.dataset.theme); } catch {} };
+  $('#out').onclick = $('#out-m').onclick = guard(async () => { await api('/api/logout', { body: {} }); location.hash = ''; location.reload(); });
   $('#kill button').onclick = guard(async () => { const on = $('#kill button').getAttribute('aria-checked') !== 'true'; if (on && !confirm('Stop ALL agents and block new jobs?')) return; const r = await api('/api/killswitch', { body: { on } }); setKill(r.on); toast(r.on ? 'Kill switch ON — all agents stopped' : 'Agents resumed'); });
 }
 function setKill(on) { const k = $('#kill'); if (!k) return; k.classList.toggle('on', on); $('button', k).setAttribute('aria-checked', String(on)); }
@@ -798,7 +801,7 @@ function live() {
 }
 
 function unlockScreen() {
-  $('#app').innerHTML = h`<div class="auth-wrap"><div class="card auth-card"><div class="brand">${raw(MARK)}<div><div class="brand-name">GuardianAngel is locked</div><div class="brand-sub">Keys stay sealed until someone who holds a key slot unlocks them</div></div></div>
+  $('#app').innerHTML = h`<div class="auth-wrap"><div class="auth-theme" data-theme-switch></div><div class="card auth-card"><div class="brand">${raw(MARK)}<div><div class="brand-name">GuardianAngel is locked</div><div class="brand-sub">Keys stay sealed until someone who holds a key slot unlocks them</div></div></div>
     <p class="small">This server restarted and could not unlock its keys on its own (no auto key, cloud KMS or environment secret available). Enter an admin <b>unlock passphrase</b> or the <b>recovery code</b> from the recovery kit.</p>
     <form class="form" id="f"><label class="f">Passphrase or recovery code<input name="secret" type="password" required autocomplete="off"></label><button class="btn primary">Unlock</button></form>
     <p class="xs muted mt">Attempts are rate-limited. Nothing else is served while locked.</p></div></div>`;

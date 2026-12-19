@@ -13,9 +13,9 @@ One open-source, self-hosted app: an OpenAI-compatible **AI gateway** with SSO, 
 [![Post-quantum](https://img.shields.io/badge/crypto-ML--KEM--768%20%2B%20ML--DSA--65-6f42c1.svg)](#security-by-design)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-[Quick start](#quick-start) · [Features](#what-you-get) · [Deploy](#deploy-anywhere) · [Security](#security-by-design) · [User guide](public/guide/index.html) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Features](#-feature-highlights) · [Screenshots](#-screenshots) · [Deploy](#deploy-anywhere) · [Security](#security-by-design) · [User guide](public/guide/index.html) · [Contributing](CONTRIBUTING.md)
 
-<img src="public/img/overview.png" alt="GuardianAngel console overview: open findings, verified fixes, AI gateway spend, PII kept private and trust posture" width="860">
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/img/overview-dark.webp"><img src="public/img/overview-light.webp" alt="GuardianAngel console overview: open findings, verified fixes, AI gateway spend, PII kept private and trust posture" width="860"></picture>
 
 </div>
 
@@ -73,6 +73,12 @@ One open-source, self-hosted app: an OpenAI-compatible **AI gateway** with SSO, 
 - ✅ Docker, AWS, Azure, Google Cloud, Kubernetes, Cloudflare
 - ✅ Multi-tenant: one silo (container, database, keys) per organisation
 
+**🎨 Design & experience**
+- ✅ Day and Night themes, designed separately — Auto follows your OS
+- ✅ WCAG 2.2 AA contrast measured for every token pair, both themes
+- ✅ Keyboard-first, visible focus, reduced-motion aware, mobile tab bar
+- ✅ One token file — the [Vigil 2 design system](docs/design-system.md)
+
 </td></tr>
 </table>
 
@@ -101,7 +107,22 @@ GuardianAngel is built against all three, in one container you control.
 | 🔑 **No secret files** | Keys unlock through independent slots: an auto key on a separate volume, **Azure Key Vault / AWS KMS / Google Cloud KMS** via workload identity, an admin passphrase, or an offline recovery kit. A stolen data volume opens nothing. |
 | ⚛️ **Post-quantum by default** | Secrets sealed with ML-KEM-768 + X25519 → AES-256-GCM. Audit log and reports signed with ML-DSA-65 over a SHA-256 hash chain. |
 
-<p align="center"><img src="public/img/crew-run.png" alt="A crew run: lodash fixed, a minimist upgrade withheld because it broke a test, a code patch verified" width="760"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="public/img/crew-run-dark.webp"><img src="public/img/crew-run-light.webp" alt="A crew run: lodash fixed, a minimist upgrade withheld because it broke a test, a code patch verified" width="760"></picture></p>
+
+## 📸 Screenshots
+
+Every screen ships in a **Day** and a **Night** theme (GitHub shows the one that matches your system). Captured from a seeded demo instance (`test/demo.mjs` + `test/shots.mjs`).
+
+<table>
+<tr><td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="public/img/crew-run-dark.webp"><img src="public/img/crew-run-light.webp" alt="Crew run: agents, live log, findings with outcomes" width="420"></picture><br><sub><b>Crew run</b> — every fix verified; a breaking upgrade withheld</sub></td>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="public/img/mcp-quarantine-dark.webp"><img src="public/img/mcp-quarantine-light.webp" alt="MCP control plane with a poisoned and a changed tool quarantined" width="420"></picture><br><sub><b>MCP control plane</b> — poisoned and rug-pulled tools quarantined</sub></td></tr>
+<tr><td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="public/img/providers-dark.webp"><img src="public/img/providers-light.webp" alt="Gateway providers: cloud and local LM Studio models" width="420"></picture><br><sub><b>AI gateway</b> — cloud and local models behind one endpoint</sub></td>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="public/img/trust-dark.webp"><img src="public/img/trust-light.webp" alt="Trust page: key slots, post-quantum keys, signed audit" width="420"></picture><br><sub><b>Trust</b> — key slots, post-quantum keys, signed audit</sub></td></tr>
+<tr><td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="public/img/spend-dark.webp"><img src="public/img/spend-light.webp" alt="Spend by model, key, user and team" width="420"></picture><br><sub><b>Spend</b> — by model, key, user and team</sub></td>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="public/img/design-system-dark.webp"><img src="public/img/design-system-light.webp" alt="Vigil 2 design system reference page" width="420"></picture><br><sub><b>Design system</b> — tokens, components, live contrast (<code>/design/</code>)</sub></td></tr>
+</table>
+
+<p align="center"><img src="public/img/mobile-run-light.webp" alt="Crew run on a phone, Day theme" width="200"> &nbsp; <img src="public/img/mobile-run-dark.webp" alt="Crew run on a phone, Night theme" width="200"><br><sub>Phones get a bottom tab bar; Day and Night side by side.</sub></p>
 
 ## Quick start
 

@@ -5,17 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>User guide — GuardianAngel</title>
 <meta name="description" content="Install GuardianAngel from GitHub and run it on Docker, AWS, Azure, Google Cloud, Kubernetes or Cloudflare. Set up SSO, budgets, guardrails, key slots, MCP tools, agents and repository protection.">
-<meta name="theme-color" content="#121833">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/site.css">
+<script src="/theme.js"></script>
 <link rel="stylesheet" href="/guide.css">
 </head>
 <body>
 <header class="top">
   <div class="wrap">
     <a class="logo" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1F2A5C"/><ellipse cx="32" cy="14" rx="14" ry="4.5" fill="none" stroke="#D9A441" stroke-width="3"/><path d="M32 22l14 5v10c0 9-6 15-14 18-8-3-14-9-14-18V27z" fill="#FFFDF7"/><path d="M26 38l4.5 4.5L39 34" fill="none" stroke="#1F2A5C" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>GuardianAngel</a>
-    <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/guide/">User guide</a><a href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">GitHub</a><a class="btn primary" href="/app/">Open console</a></nav>
-    <details class="menu"><summary>Menu</summary><nav aria-label="Mobile"><a href="/">Home</a><a href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">GitHub</a><a href="/app/">Open console</a></nav></details>
+    <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/guide/">User guide</a><a href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">GitHub</a><a class="btn primary" href="/app/">Open console</a><span data-theme-switch></span></nav>
+    <details class="menu"><summary>Menu</summary><nav aria-label="Mobile"><a href="/">Home</a><a href="https://github.com/vvipinthomas/GuardianAngel" rel="noopener">GitHub</a><a href="/app/">Open console</a><span data-theme-switch></span></nav></details>
   </div>
 </header>
 
@@ -36,7 +37,7 @@
   <b>Security crew</b>
   <a href="#protect">Protect repositories</a><a href="#results">Read a crew run</a><a href="#legacy">Legacy apps</a><a href="#webhooks">Webhooks</a><a href="#policy">Policy settings</a>
   <b>Operate</b>
-  <a href="#audit">Audit &amp; cryptography</a><a href="#backups">Backups &amp; restore</a><a href="#upgrade">Upgrades</a><a href="#troubleshoot">Troubleshooting</a><a href="#limits">Limits</a><a href="#contribute">Contribute</a>
+  <a href="#audit">Audit &amp; cryptography</a><a href="#backups">Backups &amp; restore</a><a href="#upgrade">Upgrades</a><a href="#themes">Themes &amp; accessibility</a><a href="#troubleshoot">Troubleshooting</a><a href="#limits">Limits</a><a href="#contribute">Contribute</a>
 </nav>
 
 <article class="doc">
@@ -49,6 +50,20 @@
     <li><strong>MCP and agent control plane.</strong> Approve MCP tools one by one, pin them, and give agents only what they need.</li>
     <li><strong>Security crew.</strong> Six agents scan your repositories, fix what they can safely, prove nothing broke, and open a pull or merge request.</li>
   </ul>
+  <h3>Key features at a glance</h3>
+  <div class="kf">
+    <div><b>Private AI gateway</b><p>One OpenAI-compatible endpoint for ~20 cloud providers and local models (LM Studio, Ollama, vLLM) with fallback, rate limits and cost tracking.</p></div>
+    <div class="halo"><b>PII never leaves</b><p>Names, emails, cards, SINs and provincial health numbers are pseudonymised before the provider sees them and restored in the reply.</p></div>
+    <div><b>Budgets that stack</b><p>Per key, per user and per team — daily, weekly or monthly — with a self-service usage portal and approvals for more.</p></div>
+    <div class="halo"><b>Approved MCP tools only</b><p>Every tool is hash-pinned; poisoned or changed descriptions are quarantined automatically until a person re-approves.</p></div>
+    <div><b>Security crew that proves its work</b><p>Six agents scan, fix the smallest safe change, re-run your tests in an isolated runner and open a PR. Breaking fixes are withheld.</p></div>
+    <div><b>Legacy-safe</b><p>End-of-life stacks get compensating controls instead of risky major upgrades.</p></div>
+    <div class="halo"><b>Post-quantum by default</b><p>ML-KEM-768 + X25519 sealing for every secret and an ML-DSA-65 signed, tamper-evident audit log.</p></div>
+    <div><b>SSO, MFA, multi-tenant</b><p>Entra ID and any OpenID Connect provider, TOTP MFA, roles and teams, one silo per organisation.</p></div>
+    <div><b>Day &amp; Night themes</b><p>Designed separately, AA contrast measured in both; Auto follows your system. See <a href="#themes">Themes &amp; accessibility</a>.</p></div>
+    <div><b>Deploy anywhere</b><p>Docker, Kubernetes, AWS, Azure, Google Cloud, Cloudflare, or a home server behind Cloudflare Tunnel.</p></div>
+  </div>
+  <figure><img class="shot-day" src="/img/overview-light.webp" alt="The console overview: open findings, verified fixes, gateway activity, trust posture and MCP tools." width="1440" height="1000" loading="lazy"><img class="shot-night" src="/img/overview-dark.webp" alt="The console overview in the Night theme." width="1440" height="1000" loading="lazy"><figcaption>The console overview. Screenshots follow the theme you pick in the header.</figcaption></figure>
   <p>Addresses: the home page is <code>/</code>, this guide is <code>/guide/</code> and the console is <code>/app/</code>. The gateway API is at <code>/v1</code> and the MCP endpoint at <code>/mcp</code>.</p>
 </section>
 
@@ -396,7 +411,7 @@ r = client.chat.completions.create(model="smart", messages=[{"role": "user", "co
 
 <section id="results">
   <h2>Read a crew run</h2>
-  <figure><img src="/img/crew-run.png" alt="A crew run page: agents across the top, live log, what the crew learned, and findings with outcomes." width="1440" height="1480" loading="lazy"><figcaption>A real run: a dependency fixed, an upgrade withheld because a test broke, and a code patch verified.</figcaption></figure>
+  <figure><img class="shot-day" src="/img/crew-run-light.webp" alt="A crew run page: agents across the top, live log, what the crew learned, and findings with outcomes." width="1440" height="1700" loading="lazy"><img class="shot-night" src="/img/crew-run-dark.webp" alt="A crew run page: agents across the top, live log, what the crew learned, and findings with outcomes." width="1440" height="1700" loading="lazy"><figcaption>A real run: a dependency fixed, an upgrade withheld because a test broke, and a code patch verified.</figcaption></figure>
   <ul>
     <li><strong>Findings outcomes:</strong> <span class="chip ok">fixed</span> verified and included; <span class="chip high">withheld</span> broke something, with the reason; <span class="chip">needs human</span> such as a secret to rotate or a major upgrade; <span class="chip">open</span> below your minimum risk.</li>
     <li>Dependency upgrades use the lowest version that clears every advisory in the same major line, and skip releases npm marks as deprecated.</li>
@@ -461,6 +476,19 @@ docker compose up -d --build</code></pre>
   <p>Database changes are additive and applied at start-up. Download a backup first. Upgrading from 1.1.1 or earlier: add <code>GA_RUNNER_TOKEN</code> to <code>.env</code> (see <a href="#install">Install</a>) or the Kubernetes <code>guardianangel-runner</code> secret before starting. Read the release notes on GitHub for anything that needs your attention.</p>
 </section>
 
+<section id="themes">
+  <h2>Themes &amp; accessibility</h2>
+  <p>Every page has a theme switch: <strong>Auto</strong> (follow your operating system, and switch with it), <strong>Day</strong> and <strong>Night</strong>. In the console it sits at the bottom of the sidebar (top bar on phones); on the home page and this guide it is in the header. The choice is remembered per browser and applied before the page draws, so there is no flash.</p>
+  <ul>
+    <li><strong>Contrast:</strong> body text is at least 4.5:1 and borders and focus rings at least 3:1, in both themes. The <a href="/design/">design system page</a> measures every pair live.</li>
+    <li><strong>Keyboard:</strong> every control is reachable with Tab, and focus is always visible.</li>
+    <li><strong>Motion:</strong> with “reduce motion” turned on in your system, animations are switched off.</li>
+    <li><strong>Phones:</strong> the console turns into a bottom tab bar; tables scroll sideways inside their card.</li>
+  </ul>
+  <figure class="phone"><img class="shot-day" src="/img/mobile-run-light.webp" alt="A crew run on a phone in the Day theme." width="390" height="844" loading="lazy"><img class="shot-night" src="/img/mobile-run-dark.webp" alt="A crew run on a phone in the Night theme." width="390" height="844" loading="lazy"><figcaption>A crew run on a phone.</figcaption></figure>
+  <p>Building on GuardianAngel? The tokens, components and rules are documented in <a href="https://github.com/vvipinthomas/GuardianAngel/blob/main/docs/design-system.md" rel="noopener">docs/design-system.md</a>.</p>
+</section>
+
 <section id="troubleshoot">
   <h2>Troubleshooting</h2>
   <div class="tbl"><table class="stack"><thead><tr><th>Symptom</th><th>Fix</th></tr></thead><tbody>
@@ -501,7 +529,7 @@ docker compose up -d --build</code></pre>
 
 <footer class="foot"><div class="wrap cols">
   <div><b>GuardianAngel</b><p class="small">Open-source, governed AI gateway, agent and MCP control plane, and self-healing security crew. Apache-2.0.</p></div>
-  <div><h4>Use</h4><ul><li><a href="/app/">Console</a></li><li><a href="/guide/">User guide</a></li></ul></div>
+  <div><h4>Use</h4><ul><li><a href="/app/">Console</a></li><li><a href="/guide/">User guide</a></li><li><a href="/design/">Design system</a></li></ul></div>
   <div><h4>Product</h4><ul><li><a href="/#product">Features</a></li><li><a href="/#governance">Governance</a></li></ul></div>
   <div><h4>Trust</h4><ul><li><a href="/#trust">Security design</a></li><li><a href="#audit">Audit</a></li></ul></div>
   <div><h4>Community</h4><ul><li><a href="https://github.com/vvipinthomas/GuardianAngel">GitHub</a></li><li><a href="https://github.com/vvipinthomas/GuardianAngel/blob/main/CONTRIBUTING.md">Contributing</a></li></ul></div>

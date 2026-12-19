@@ -2,7 +2,7 @@
 // through every console page and the main dialogs of a FRESH GuardianAngel instance, and fails on any
 // uncaught script error. Complements test/e2e.mjs, which tests the server without a browser.
 //
-// Usage: node test/ui-smoke.mjs <baseUrl> <bootstrapToken> <browserPath> <profileDir>
+// Usage: node test/ui-smoke.mjs <baseUrl> <bootstrapToken> <browserPath> <profileDir>   (UI_THEME=light|dark optional)
 //   e.g. docker run -d -p 127.0.0.1:4100:4000 -e GA_PUBLIC_URL=http://localhost:4100 -e GA_ALLOWED_HOSTS=localhost:4100 guardianangel:latest
 // Extra browser flags (CI): UI_BROWSER_ARGS="--no-sandbox"
 import crypto from 'node:crypto';
@@ -62,6 +62,9 @@ const cdp = (method, params = {}) => new Promise((r) => { const i = ++id; pendin
 const evalJs = async (expr) => (await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
 await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Network.enable'); await cdp('Page.enable');
 await cdp('Network.setCookie', { name: 'ga_sid', value: sid, url: BASE, httpOnly: true, sameSite: 'Strict' });
+// Optional: UI_THEME=light|dark runs every page and dialog in that theme (checked after each page loads).
+const THEME = process.env.UI_THEME;
+if (THEME) { await cdp('Page.navigate', { url: `${BASE}/app/` }); await sleep(1500); await evalJs(`localStorage.setItem('ga-theme', '${THEME}'); window.GATheme?.set('${THEME}')`); }
 
 const routes = ['overview', 'usage', 'protect', 'crew', 'gateway/providers', 'gateway/routes', 'gateway/keys', 'gateway/guardrails', 'gateway/playground', 'gateway/spend', 'access/users', 'access/teams', 'access/requests', 'access/sign-in', 'mcp', 'trust'];
 const dialogs = { 'gateway/providers': ['#add', '[data-ed]'], 'gateway/keys': ['#add', '[data-ed]'], 'gateway/guardrails': ['#add', '[data-ed]'], 'access/users': ['#nu', '[data-ed]', '[data-pw]'], 'access/teams': ['#nt', '[data-ed]'], 'access/sign-in': ['#add-entra', '#add-oidc'], 'usage': ['#ask'], 'trust': ['[data-add="passphrase"]', '[data-add="aws-kms"]'], 'protect': [] };
@@ -73,6 +76,7 @@ if (SHOTS) await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height
 for (const r of routes) {
   const before = errors.length;
   await cdp('Page.navigate', { url: `${BASE}/app/#/${r}` }); await sleep(2200);
+  if (THEME && (await evalJs('document.documentElement.dataset.theme')) !== THEME) errors.push(`theme not ${THEME} on ${r}`);
   const main = await evalJs(`(document.querySelector('#main')?.innerText || document.body.innerText || '').replace(/\\s+/g,' ').slice(0, 70)`);
   const banner = await evalJs(`document.querySelector('#main .banner.danger')?.innerText || ''`);
   await shot(r);
