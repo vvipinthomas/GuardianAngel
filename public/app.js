@@ -267,7 +267,7 @@ VIEWS.usage = async (m) => {
   const periodName = u.period ? { daily: 'today', weekly: 'this week', monthly: 'this month' }[u.period] : 'this month';
   const pending = p.requests.filter((r) => r.status === 'pending').length;
   m.innerHTML = h`<div class="page-head"><div><div class="eyebrow">My usage</div><h1>${u.name || u.email}</h1><p>Your AI budget, what you have used, and how fast. Spend counts every key you own plus your requests from the console.</p></div>
-    <button class="btn primary" id="ask">Request more budget</button></div>
+    <div class="row"><a class="btn" href="/api/me/export" title="Everything GuardianAngel holds about you (PIPEDA / Quebec Law 25 access request)">Download my data</a><button class="btn primary" id="ask">Request more budget</button></div></div>
     ${raw(o.runsOutAt ? h`<div class="banner danger" role="status"><b>Heads-up:</b>&nbsp;at your last-7-day pace (${fmt.money(o.perDay)}/day) your budget runs out around <b>&nbsp;${fmtDate(o.runsOutAt)}</b>${o.periodEnd ? `, before it resets on ${fmtDate(o.periodEnd)}` : ''}.</div>` : '')}
     ${raw(u.budget > 0 && u.spent >= u.budget ? '<div class="banner danger" role="status"><b>Your budget is used up.</b>&nbsp;Requests through your keys are refused until it resets or an approver raises it.</div>' : '')}
     <div class="grid g4">
@@ -651,7 +651,7 @@ VIEWS.trust = async (m) => {
       <label class="f">Default agent model alias<input name="defaultAgentModel" value="${pol.defaultAgentModel}" placeholder="e.g. smart"></label>
       <label class="f">Routing<select name="routing"><option value="ordered" ${p.routing !== 'cost' ? 'selected' : ''}>Ordered with fallback</option><option value="cost" ${p.routing === 'cost' ? 'selected' : ''}>Cheapest first</option></select></label>
       <label class="check"><input type="checkbox" name="piiOnlyZeroRetention" ${p.piiOnlyZeroRetention ? 'checked' : ''}> Requests containing PII may only go to zero-retention or local models</label>
-      <label class="f">Allowed data regions (blank = any)<input name="allowedRegions" value="${(p.allowedRegions || []).join(', ')}" placeholder="ca, us"></label>
+      <label class="f">Allowed data regions (blank = any). "canada" = every Canadian cloud region. Providers without a matching region are never used.<input name="allowedRegions" value="${(p.allowedRegions || []).join(', ')}" placeholder="canada"></label>
       <div class="grid g2"><label class="f">Parallel remediation jobs<input name="maxParallelJobs" type="number" value="${p.maxParallelJobs}"></label><label class="f">Minimum risk to auto-fix (0–100)<input name="minRiskToFix" type="number" value="${p.minRiskToFix}"></label></div>
       <label class="check"><input type="checkbox" name="openPRs" ${p.openPRs !== false ? 'checked' : ''}> Open PRs/MRs automatically (merging is always human)</label>
       <label class="check"><input type="checkbox" name="mcpAutoApproveClean" ${p.mcpAutoApproveClean ? 'checked' : ''}> Auto-approve MCP tools that pass every poisoning check</label>
@@ -668,6 +668,9 @@ VIEWS.trust = async (m) => {
       <div class="grid g2"><label class="f">Maximum key lifetime in days (0 = keys may never expire)<input name="maxKeyDays" type="number" min="0" max="3650" value="${sec.maxKeyDays}"></label><label class="f">Highest budget a developer may give their own key, USD (0 = no cap)<input name="devKeyBudgetCap" type="number" min="0" step="0.01" value="${sec.devKeyBudgetCap}"></label></div>
       <div class="eyebrow mt">Gateway access (/v1 and /mcp)</div>
       <div class="grid g2"><label class="f">IP allow-list — IPs or CIDR ranges, comma-separated (blank = any)<input name="gatewayIpAllowlist" value="${sec.gatewayIpAllowlist.join(', ')}" placeholder="10.0.0.0/8, 192.168.1.20"></label><label class="f">Maximum prompt size, characters (0 = no limit)<input name="maxPromptChars" type="number" min="0" value="${sec.maxPromptChars}"></label></div>
+      <div class="eyebrow mt">Personal information (PIPEDA · Quebec Law 25)</div>
+      <label class="check"><input type="checkbox" name="piiAlwaysProtect" ${sec.piiAlwaysProtect ? 'checked' : ''}> Always pseudonymise personal information before it leaves — for every key, including keys on the "observe" profile</label>
+      <div class="grid g2"><label class="f">Keep usage records, agent runs and job logs for (days; 0 = keep forever)<input name="retentionDays" type="number" min="0" max="3650" value="${sec.retentionDays}"></label><div class="xs muted">Older records are deleted automatically every 6 hours. The signed audit log is kept: it is the accountability record and cannot be altered.</div></div>
       <p class="xs muted">Behind Docker or a reverse proxy, the gateway sees the proxy's address unless GA_TRUST_PROXY=1 is set. Test the allow-list from a client before relying on it. Backups contain the sealed keys and a consistent database copy, and only open with the same GA_MASTER_SECRET.</p>
       </fieldset></form>
     ${raw(isAdmin ? '<div class="card mb" id="vault"><p class="muted small">Loading key slots…</p></div>' : '')}

@@ -3,16 +3,55 @@
 // so the upstream provider never sees it but the user still gets a correct answer.
 
 const luhn = (d) => { let s = 0, alt = false; for (let i = d.length - 1; i >= 0; i--) { let n = +d[i]; if (alt) { n *= 2; if (n > 9) n -= 9; } s += n; alt = !alt; } return s % 10 === 0; };
+const digits = (m) => m.replace(/\D/g, '');
+// British Columbia Personal Health Number: 10 digits starting with 9, modulus-11 check digit.
+const bcPhn = (m) => { const d = digits(m); if (d.length !== 10 || d[0] !== '9') return false; const w = [2, 4, 8, 5, 10, 9, 7, 3]; let s = 0; for (let i = 0; i < 8; i++) s += ((+d[i + 1]) * w[i]) % 11; const c = 11 - (s % 11); return c < 10 && c === +d[9]; };
+// A Social Insurance Number never starts with 0 or 8 and passes the Luhn check.
+const sinOk = (m) => { const d = digits(m); return d.length === 9 && d[0] !== '0' && d[0] !== '8' && luhn(d); };
+
+// "Label … value" detectors: the value is only treated as personal information when an English or French label
+// precedes it within a few characters, so ordinary numbers and codes are left alone. The label is kept; only the
+// value is pseudonymised.
+// Between label and value only separators (and an optional "is"/"est") are allowed, never other words or numbers.
+const GAP = "[^\\n\\p{L}\\d]{0,6}(?:(?:is|est|was|=)[^\\n\\p{L}\\d]{1,4})?";
+const after = (labels, value) => new RegExp(`(?<=\\b(?:${labels})${GAP})\\b(?:${value})`, 'giu');
+// A labelled identifier has at least 4 digits and no words after it ("Passport: required" is not a passport number).
+const idOk = (m) => (m.match(/\d/g) || []).length >= 4 && !/\s\p{L}{2,}/u.test(m);
+const L = {
+  SIN: "SIN|S\\.I\\.N\\.|social insurance (?:number|no\\.?|#)|NAS|num[ée]ro d['’]assurance sociale",
+  HEALTH: "health (?:card|insurance|number|no\\.?)(?: (?:number|no\\.?|#))?|OHIP|PHN|personal health number|HCN|NAM|RAMQ|carte (?:d['’]assurance maladie|soleil|sant[ée])|num[ée]ro d['’]assurance maladie",
+  PASSPORT: 'passport(?: (?:number|no\\.?|#))?|passeport|num[ée]ro de passeport',
+  DL: "driver['’]?s? licen[cs]e(?: (?:number|no\\.?|#))?|DL ?#|licen[cs]e (?:number|no\\.?|#)|permis de conduire",
+  BANK: "(?:bank |chequing |checking |savings )?account (?:number|no\\.?|#)|acct\\.? ?#?|transit (?:number|no\\.?|#)|institution (?:number|no\\.?|#)|num[ée]ro de compte|compte bancaire|num[ée]ro de transit",
+  DOB: "date of birth|birth ?date|DOB|D\\.O\\.B\\.|born(?: on)?|date de naissance|n[ée]e? le",
+};
+const DATE = '\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}|\\p{L}{3,9}\\.? \\d{1,2},? \\d{4}|\\d{1,2}(?:er)? \\p{L}{3,9}\\.? \\d{4}';
 
 export const PII = [
   { type: 'EMAIL', re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
-  { type: 'CARD', re: /\b(?:\d[ -]?){13,19}\b/g, ok: (m) => luhn(m.replace(/\D/g, '')) && m.replace(/\D/g, '').length >= 13 },
-  { type: 'SIN', re: /\b\d{3}[- ]?\d{3}[- ]?\d{3}\b/g, ok: (m) => luhn(m.replace(/\D/g, '')) },
+  // --- Canada (PIPEDA, Quebec Law 25, provincial health-information acts) ---
+  { type: 'SIN', re: after(L.SIN, '\\d{3}[- ]?\\d{3}[- ]?\\d{3}') },
+  { type: 'HEALTH_CARD', re: after(L.HEALTH, '[A-Z]{4} ?\\d{4} ?\\d{4}|\\d{4}[- ]?\\d{3}[- ]?\\d{3}(?:[- ]?[A-Z]{2})?|[A-Z0-9][A-Z0-9 -]{6,14}[A-Z0-9]'), ok: idOk },
+  { type: 'HEALTH_CARD', re: /\b\d{4}[- ]?\d{3}[- ]?\d{3}[- ]?[A-Z]{2}\b/g },            // Ontario OHIP with version code
+  { type: 'HEALTH_CARD', re: /\b[A-Z]{4} ?\d{4} ?\d{4}\b/g },                            // Quebec RAMQ
+  { type: 'HEALTH_CARD', re: /\b9\d{3}[- ]?\d{3}[- ]?\d{3}\b/g, ok: bcPhn },              // British Columbia PHN
+  { type: 'PASSPORT', re: after(L.PASSPORT, '[A-Z]{2} ?\\d{6}|[A-Z0-9]{6,9}'), ok: idOk },
+  { type: 'DRIVERS_LICENCE', re: /\b[A-Z]\d{4}[- ]?\d{5}[- ]?\d{5}\b/g },              // Ontario
+  { type: 'DRIVERS_LICENCE', re: /\b[A-Z]\d{4}[- ]?\d{6}[- ]?\d{2}\b/g },              // Quebec
+  { type: 'DRIVERS_LICENCE', re: after(L.DL, '[A-Z0-9][A-Z0-9-]{4,18}[A-Z0-9]'), ok: idOk },
+  { type: 'BANK_ACCOUNT', re: /\b\d{5}[- ]\d{3}[- ]\d{7,12}\b/g },                     // transit-institution-account
+  { type: 'BANK_ACCOUNT', re: after(L.BANK, '\\d[\\d -]{3,20}\\d') },
+  { type: 'DOB', re: after(L.DOB, DATE) },
+  { type: 'POSTAL_CODE', re: /\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d\b/gi },
+  // --- general ---
+  { type: 'CARD', re: /\b(?:\d[ -]?){13,19}\b/g, ok: (m) => luhn(digits(m)) && digits(m).length >= 13 },
+  { type: 'SIN', re: /\b\d{3}[- ]?\d{3}[- ]?\d{3}\b/g, ok: sinOk },
   { type: 'SSN', re: /\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g },
   { type: 'PHONE', re: /(?:\+?\d{1,3}[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b/g },
   { type: 'IBAN', re: /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g },
   { type: 'IP', re: /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g },
 ];
+export const PII_TYPES = [...new Set(PII.map((d) => d.type))];
 
 export const SECRETS = [
   { type: 'AWS_KEY', re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
@@ -50,13 +89,16 @@ export const PROFILES = {
   observe: { pii: 'log', secrets: 'redact', injection: 'flag', injectionThreshold: 99 },
 };
 
-/** Returns { text, vault, counts, secrets, injection } — vault maps placeholders to originals. */
-export function scrubText(text, profile, vault = new Map(), counters = {}) {
+/**
+ * Returns { text, vault, counts, secrets, injection } — vault maps placeholders to originals.
+ * piiFloor=true pseudonymises PII even for profiles that would only log it (the security policy's PII floor).
+ */
+export function scrubText(text, profile, vault = new Map(), counters = {}, { piiFloor = false } = {}) {
   const p = PROFILES[profile] || PROFILES.strict;
   const counts = {}; const secrets = [];
   let out = String(text);
   for (const s of SECRETS) out = out.replace(s.re, () => { secrets.push(s.type); return `⟦SECRET_REDACTED:${s.type}⟧`; });
-  if (p.pii === 'pseudonymise') {
+  if (p.pii === 'pseudonymise' || piiFloor) {
     for (const d of PII) {
       out = out.replace(d.re, (m) => {
         if (d.ok && !d.ok(m)) return m;
@@ -126,18 +168,21 @@ export function ruleBlockError(r, stage) {
 }
 
 /** Apply to an OpenAI-shaped messages array. Throws {status:400} on policy block. */
-export function applyGuardrails(messages, profile, rules = []) {
+export function applyGuardrails(messages, profile, rules = [], { piiFloor = false } = {}) {
   const p = PROFILES[profile] || PROFILES.strict;
   const vault = new Map(), counters = {}; let redactions = 0; const secretTypes = []; let inj = 0; const ruleHits = [];
   const scrub = (t) => {
     const c = runRules(t, rules, 'input'); ruleHits.push(...c.hits);
     if (c.blocked) { const e = ruleBlockError(c.blocked, 'input'); e.hits = [...new Set(ruleHits)]; throw e; }
-    const r = scrubText(c.text, profile, vault, counters); redactions += Object.values(r.counts).reduce((a, b) => a + b, 0) + r.secrets.length; secretTypes.push(...r.secrets); inj = Math.max(inj, r.injection.score); return r.text;
+    const r = scrubText(c.text, profile, vault, counters, { piiFloor }); redactions += Object.values(r.counts).reduce((a, b) => a + b, 0) + r.secrets.length; secretTypes.push(...r.secrets); inj = Math.max(inj, r.injection.score); return r.text;
   };
+  // Text content, and the arguments of earlier tool calls the conversation carries (they often hold names, emails, IDs).
   const out = messages.map((m) => {
-    if (typeof m.content === 'string') return { ...m, content: scrub(m.content) };
-    if (Array.isArray(m.content)) return { ...m, content: m.content.map((c) => (c.type === 'text' ? { ...c, text: scrub(c.text) } : c)) };
-    return m;
+    let n = m;
+    if (typeof m.content === 'string') n = { ...n, content: scrub(m.content) };
+    else if (Array.isArray(m.content)) n = { ...n, content: m.content.map((c) => (c.type === 'text' ? { ...c, text: scrub(c.text) } : c)) };
+    if (Array.isArray(m.tool_calls)) n = { ...n, tool_calls: m.tool_calls.map((tc) => (typeof tc?.function?.arguments === 'string' ? { ...tc, function: { ...tc.function, arguments: scrub(tc.function.arguments) } } : tc)) };
+    return n;
   });
   if (secretTypes.length && p.secrets === 'block') { const e = new Error(`Blocked by GuardianAngel: request contains credentials (${[...new Set(secretTypes)].join(', ')}). Remove them and retry.`); e.status = 400; e.code = 'secret_detected'; throw e; }
   if (inj >= p.injectionThreshold && p.injection === 'block') { const e = new Error('Blocked by GuardianAngel: prompt-injection pattern detected.'); e.status = 400; e.code = 'prompt_injection'; throw e; }
@@ -146,7 +191,7 @@ export function applyGuardrails(messages, profile, rules = []) {
 
 export function restore(text, vault) {
   if (!vault || !vault.size || !text) return text;
-  return String(text).replace(/⟦[A-Z]+_\d+⟧/g, (ph) => vault.get(ph) ?? ph);
+  return String(text).replace(/⟦[A-Z][A-Z_]*_\d+⟧/g, (ph) => vault.get(ph) ?? ph);
 }
 
 /** Load the custom rules that apply to a request: all enabled default-on rules plus the opt-in ones named. */
@@ -166,4 +211,22 @@ export function streamRestorer(vault) {
     },
     flush() { const r = restore(hold, vault); hold = ''; return r; },
   };
+}
+
+/**
+ * Embeddings input: string | string[] (token arrays pass through — they are not text). Placeholders are NOT restored
+ * (there is no reply text), so PII never reaches the embedding provider. Custom input rules and secret blocking apply.
+ */
+export function scrubEmbeddingInput(input, profile, rules = [], { piiFloor = false } = {}) {
+  const p = PROFILES[profile] || PROFILES.strict;
+  let redactions = 0; const secretTypes = []; const ruleHits = [];
+  const one = (t) => {
+    if (typeof t !== 'string') return t;
+    const c = runRules(t, rules, 'input'); ruleHits.push(...c.hits);
+    if (c.blocked) { const e = ruleBlockError(c.blocked, 'input'); e.hits = [...new Set(ruleHits)]; throw e; }
+    const r = scrubText(c.text, profile, new Map(), {}, { piiFloor }); redactions += Object.values(r.counts).reduce((a, b) => a + b, 0) + r.secrets.length; secretTypes.push(...r.secrets); return r.text;
+  };
+  const out = Array.isArray(input) ? input.map(one) : one(input);
+  if (secretTypes.length && p.secrets === 'block') { const e = new Error(`Blocked by GuardianAngel: request contains credentials (${[...new Set(secretTypes)].join(', ')}). Remove them and retry.`); e.status = 400; e.code = 'secret_detected'; throw e; }
+  return { input: out, redactions, ruleHits: [...new Set(ruleHits)] };
 }

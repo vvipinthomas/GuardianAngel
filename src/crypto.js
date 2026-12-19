@@ -127,7 +127,10 @@ export function totp(secret, t = Date.now()) {
   const o = h[h.length - 1] & 15;
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
 }
-export function checkTotp(secret, code) {
-  const c = String(code || '').trim();
-  return [-1, 0, 1].some((w) => safeEqual(totp(secret, Date.now() + w * 30000), c));
+export function checkTotp(secret, code) { return totpStep(secret, code) >= 0; }
+/** The 30-second time step a valid code belongs to (±1 step of clock drift), or -1. Lets callers refuse replays. */
+export function totpStep(secret, code) {
+  const c = String(code || '').trim(); const t = Date.now();
+  for (const w of [-1, 0, 1]) if (safeEqual(totp(secret, t + w * 30000), c)) return Math.floor((t + w * 30000) / 30000);
+  return -1;
 }

@@ -1,12 +1,17 @@
 version: 2
+# cooldown: wait a few days before proposing a brand-new release, so a compromised or broken publish is usually
+# caught and yanked upstream before it reaches us. Security updates are not delayed.
 updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    cooldown: { default-days: 5 }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 5 }
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 5 }

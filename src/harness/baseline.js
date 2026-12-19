@@ -124,9 +124,39 @@ function parseTests(out, root) {
   return tests;
 }
 
+/**
+ * Where untrusted repository code (install/build/test) may run:
+ *  'runner' — the isolated runner container (GA_RUNNER_URL + GA_RUNNER_TOKEN); the safe production setting.
+ *  'local'  — inside the server process's container (GA_ALLOW_LOCAL_EXEC=1). That code could read the keyring,
+ *             database and server environment: only for single-tenant trials with repositories you fully trust.
+ *  'off'    — never run repository code; fixes are verified by feature inventory only and flagged for review.
+ */
+export function execMode() {
+  if (process.env.GA_RUNNER_URL) return 'runner';
+  return process.env.GA_ALLOW_LOCAL_EXEC === '1' ? 'local' : 'off';
+}
+let WORK_ROOT = null;
+/** The folder shared with the runner (repository worktrees live under it). */
+export function setWorkRoot(dir) { WORK_ROOT = path.resolve(dir); }
+
+async function viaRunner(root, cmd, timeout) {
+  const rel = path.relative(WORK_ROOT || path.dirname(root), root).split(path.sep).join('/');
+  try {
+    const res = await fetch(new URL('/run', process.env.GA_RUNNER_URL), {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.GA_RUNNER_TOKEN || ''}` },
+      body: JSON.stringify({ dir: rel, cmd, timeout }), signal: AbortSignal.timeout(timeout + 60000),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) return { code: 126, out: '', err: `runner refused (${res.status}): ${j.error || ''}` };
+    return { code: j.code, out: j.out || '', err: j.err || '' };
+  } catch (e) { return { code: 126, out: '', err: 'runner unreachable: ' + e.message }; }
+}
+
 export async function runBehaviour(root, { installCmd, testCmd, buildCmd }, log = () => {}) {
   const env = cleanEnv({ NODE_ENV: 'test', PYTHONDONTWRITEBYTECODE: '1' });
-  const run = (cmd, timeout) => sh('sh', ['-c', cmd], { cwd: root, env, timeout });
+  const mode = execMode();
+  if (mode === 'off') throw new Error('Repository code execution is disabled (no isolated runner configured)');
+  const run = (cmd, timeout) => (mode === 'runner' ? viaRunner(root, cmd, timeout) : sh('sh', ['-c', cmd], { cwd: root, env, timeout }));
   for (const f of walk(root)) if (/(TEST-.*\.xml|\.ga-junit\.xml)$/.test(f)) fs.rmSync(path.join(root, f), { force: true });
   const res = { install: null, build: null, test: null, tests: {}, passed: 0, failed: 0 };
   if (installCmd) { const r = await run(installCmd, 1200000); res.install = r.code; if (r.code) log(`Install exited ${r.code}: ${r.err.slice(-300)}`, 'warn'); }

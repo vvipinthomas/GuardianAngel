@@ -50,6 +50,11 @@ jobs:
           docker run --rm -v "$PWD:/app:ro" -v /app/node_modules -w /app --entrypoint node guardianangel:ci \
             --disable-warning=ExperimentalWarning test/e2e.mjs
 
+      - name: Multi-tenant isolation tests (Cloudflare Worker)
+        run: |
+          docker run --rm -v "$PWD:/app:ro" -w /app --entrypoint node guardianangel:ci \
+            --disable-warning=ExperimentalWarning test/tenancy.mjs
+
       - name: Browser smoke test (every console page and main dialogs)
         env:
           UI_BROWSER_ARGS: --no-sandbox
@@ -78,7 +83,12 @@ jobs:
             --scanners vuln,secret,misconfig --skip-dirs node_modules --skip-dirs test /src
 
       - name: OSV-Scanner (dependencies)
-        run: docker run --rm -v "$PWD:/src:ro" --entrypoint osv-scanner guardianangel:ci -r /src
+        run: docker run --rm -v "$PWD:/src:ro" --entrypoint osv-scanner guardianangel:ci scan source -r /src
+
+      - name: Trivy (container image — fail on any CRITICAL that has a fix)
+        run: |
+          docker run --rm -u 0 --entrypoint trivy guardianangel:ci rootfs --scanners vuln --severity CRITICAL --ignore-unfixed \
+            --exit-code 1 --skip-dirs /proc --skip-dirs /sys /
 
       - name: npm audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high

@@ -5,7 +5,7 @@
 import { all, get, run, now, setting } from '../db.js';
 import { open, sha256 } from '../crypto.js';
 import { chat, embeddings } from './providers.js';
-import { applyGuardrails, restore, streamRestorer, rulesFor, runRules, ruleBlockError } from './guardrails.js';
+import { applyGuardrails, restore, streamRestorer, rulesFor, runRules, ruleBlockError, scrubEmbeddingInput } from './guardrails.js';
 import { enforceAccess, allowedBy, charge } from './budgets.js';
 import { security } from '../security.js';
 
@@ -24,11 +24,21 @@ const cache = new Map(); const CACHE_MAX = 500;
 function cacheGet(h) { const c = cache.get(h); if (c && c.exp > now()) return c.v; cache.delete(h); return null; }
 function cachePut(h, v) { if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value); cache.set(h, { v, exp: now() + (setting('policy', {}).cacheTtlSec || 600) * 1000 }); }
 
+// Cloud regions physically in Canada. "canada" in the allowed-regions policy expands to all of them (and also matches a
+// provider whose region is set to "canada", e.g. a self-hosted model in a Canadian data centre).
+export const CANADA_REGIONS = ['canada', 'ca-central-1', 'ca-west-1', 'canadacentral', 'canadaeast', 'northamerica-northeast1', 'northamerica-northeast2', 'ca-toronto-1', 'ca-montreal-1', 'ca-tor', 'ca-mon'];
+export function expandRegions(list = []) {
+  const out = new Set();
+  for (const r of list) { const v = String(r).trim().toLowerCase(); if (!v) continue; if (v === 'canada' || v === 'ca') CANADA_REGIONS.forEach((x) => out.add(x)); else out.add(v); }
+  return out;
+}
+
 export function deploymentsFor(alias, { piiPresent = false } = {}) {
   const policy = setting('policy', {});
   let rows = all(`SELECT r.*, p.name pname, p.kind, p.base_url, p.key_sealed, p.extra, p.region, p.zero_retention, p.id pid
     FROM routes r JOIN providers p ON p.id=r.provider_id WHERE r.alias=? AND r.enabled=1 AND p.enabled=1 ORDER BY r.ord`, alias);
-  if (policy.allowedRegions?.length) rows = rows.filter((r) => !r.region || policy.allowedRegions.includes(r.region));
+  // Data residency fails CLOSED: with a region policy, a provider whose region is unset or elsewhere is never used.
+  if (policy.allowedRegions?.length) { const ok = expandRegions(policy.allowedRegions); rows = rows.filter((r) => r.region && ok.has(String(r.region).trim().toLowerCase())); }
   if (piiPresent && policy.piiOnlyZeroRetention) rows = rows.filter((r) => r.zero_retention || ['ollama', 'lmstudio', 'vllm'].includes(r.kind));
   if (policy.routing === 'cost') rows.sort((a, b) => (a.in_cost + a.out_cost) - (b.in_cost + b.out_cost));
   return rows;
@@ -73,7 +83,7 @@ export async function complete(k, body, { onStream, signal } = {}) {
 
   let g;
   const t0 = now();
-  try { g = applyGuardrails(body.messages, k.profile || 'strict', rules); }
+  try { g = applyGuardrails(body.messages, k.profile || 'strict', rules, { piiFloor: security().piiAlwaysProtect }); }
   catch (e) { record(k, { alias }, {}, now() - t0, e.status || 400, 0, e.code, false, scope, e.hits); throw e; }
   rateCheck(k, estimate(g.messages) + (body.max_tokens || 512));
 
@@ -121,10 +131,16 @@ export async function complete(k, body, { onStream, signal } = {}) {
       // Streaming: output rules see the restored text so far. Redact/flag apply per chunk; a block
       // ends the stream at the point the match is detected (earlier chunks have already been sent).
       const rs = streamRestorer(g.vault); const oRules = rules.filter((x) => x.stage !== 'input');
+      const toolRs = new Map(); // tool-call index -> restorer for its streamed arguments
       let seen = '', outHits = [], stopped = null;
       for await (const c of r.iter()) {
         c.model = alias;
         for (const ch of c.choices || []) {
+          for (const tc of ch.delta?.tool_calls || []) {
+            if (typeof tc.function?.arguments !== 'string') continue;
+            const key = tc.index ?? 0; if (!toolRs.has(key)) toolRs.set(key, streamRestorer(g.vault));
+            tc.function.arguments = toolRs.get(key).push(tc.function.arguments);
+          }
           if (!ch.delta?.content) continue;
           let piece = rs.push(ch.delta.content);
           if (oRules.length) {
@@ -141,6 +157,7 @@ export async function complete(k, body, { onStream, signal } = {}) {
         ctl.abort();
         onStream?.({ object: 'chat.completion.chunk', model: alias, choices: [{ index: 0, delta: {}, finish_reason: 'content_filter' }], guardianangel: { blocked_by: stopped.name } });
       } else {
+        for (const [index, trs] of toolRs) { const t = trs.flush(); if (t) onStream?.({ object: 'chat.completion.chunk', model: alias, choices: [{ index: 0, delta: { tool_calls: [{ index, function: { arguments: t } }] }, finish_reason: null }] }); }
         const tail = rs.flush(); if (tail) onStream?.({ object: 'chat.completion.chunk', model: alias, choices: [{ index: 0, delta: { content: oRules.length ? runRules(tail, oRules, 'output').text : tail }, finish_reason: null }] });
       }
       clearTimeout(to);
@@ -157,15 +174,27 @@ export async function complete(k, body, { onStream, signal } = {}) {
   throw err(lastErr?.status && lastErr.status < 500 ? lastErr.status : 502, `All deployments failed for "${alias}": ${lastErr?.message || 'unknown'}`);
 }
 
+/** Embeddings get the same protection as chat: size limit, custom rules, secret blocking, PII pseudonymisation,
+ * rate limits and privacy-aware routing. */
 export async function embed(k, body) {
   if (!body.model) throw err(400, 'model is required');
+  if (typeof body.input !== 'string' && !Array.isArray(body.input)) throw err(400, 'input must be a string or an array');
   const scope = enforceAccess(k, body.model);
-  const deps = deploymentsFor(body.model);
-  if (!deps.length) throw err(404, `No deployment for "${body.model}"`);
+  const texts = [].concat(body.input).filter((x) => typeof x === 'string');
+  const maxChars = security().maxPromptChars;
+  if (maxChars && texts.reduce((a, t) => a + t.length, 0) > maxChars) throw err(413, `Input is longer than the ${maxChars.toLocaleString('en-US')}-character limit set in the security policy`, 'prompt_too_long');
+  const rules = rulesFor(all, scope.guardrails);
+  const t0 = now();
+  let g;
+  try { g = scrubEmbeddingInput(body.input, k.profile || 'strict', rules, { piiFloor: security().piiAlwaysProtect }); }
+  catch (e) { record(k, { alias: body.model }, {}, now() - t0, e.status || 400, 0, e.code, false, scope, e.hits); throw e; }
+  rateCheck(k, Math.ceil(texts.reduce((a, t) => a + t.length, 0) / 4));
+  const deps = deploymentsFor(body.model, { piiPresent: g.redactions > 0 });
+  if (!deps.length) throw err(404, `No enabled deployment for model "${body.model}" that satisfies policy`);
   const d = deps[0];
-  const r = await embeddings({ kind: d.kind, base_url: d.base_url }, d.key_sealed ? open(d.key_sealed, 'provider:' + d.pid) : '', d.upstream, body);
-  record(k, d, { prompt_tokens: r.usage?.prompt_tokens || 0 }, 0, 200, 0, null, false, scope);
-  return { ...r, model: body.model };
+  const r = await embeddings({ kind: d.kind, base_url: d.base_url }, d.key_sealed ? open(d.key_sealed, 'provider:' + d.pid) : '', d.upstream, { ...body, input: g.input });
+  record(k, d, { prompt_tokens: r.usage?.prompt_tokens || 0 }, now() - t0, 200, g.redactions, null, false, scope, g.ruleHits);
+  return { ...r, model: body.model, guardianangel: { provider: d.pname, redactions: g.redactions } };
 }
 
 export function agentKey(agent) {
