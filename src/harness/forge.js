@@ -13,8 +13,16 @@ export function cleanEnv(extra = {}) {
   return { ...e, CI: 'true', GIT_TERMINAL_PROMPT: '0', ...extra };
 }
 
+// On Windows npm/npx are .cmd shims that spawn() cannot run without a shell: call Node's bundled CLI instead.
+function resolveCmd(cmd, args) {
+  if (process.platform !== 'win32' || (cmd !== 'npm' && cmd !== 'npx')) return [cmd, args];
+  const cli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', `${cmd}-cli.js`);
+  return fs.existsSync(cli) ? [process.execPath, [cli, ...args]] : [cmd, args];
+}
+
 /** Run a command with an argv array (no shell). Resolves {code, out, err}. */
 export function sh(cmd, args, { cwd, env, timeout = 600000, input } = {}) {
+  [cmd, args] = resolveCmd(cmd, args);
   return new Promise((resolve) => {
     const p = spawn(cmd, args, { cwd, env: env || cleanEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '', err = ''; const cap = 8e6;

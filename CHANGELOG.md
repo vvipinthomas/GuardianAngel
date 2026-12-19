@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Windows hosts:** the security crew could not regenerate npm lockfiles (`spawn npm ENOENT`), so every dependency fix was dropped. npm and npx now run through Node's bundled CLI on Windows, still without a shell.
+
 ## [1.1.1] — 2026-12-10
 
 First open-source release. A short-lived 1.1.0 tag was withdrawn because its console rendered a blank page; use 1.1.1.
