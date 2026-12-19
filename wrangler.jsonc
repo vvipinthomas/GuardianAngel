@@ -23,8 +23,12 @@
       "images": { "base": { "dockerfile": "./Dockerfile" } }
     }
   ],
-  "durable_objects": { "bindings": [{ "name": "GA", "class_name": "GuardianAngel" }] },
-  "exports": { "GuardianAngel": { "type": "durable-object", "storage": "sqlite" } },
+  // GA: one GuardianAngel instance per tenant ("main" when multi-tenancy is off). CONTROL: the tenant registry.
+  "durable_objects": { "bindings": [{ "name": "GA", "class_name": "GuardianAngel" }, { "name": "CONTROL", "class_name": "GuardianAngelControl" }] },
+  "exports": {
+    "GuardianAngel": { "type": "durable-object", "storage": "sqlite" },
+    "GuardianAngelControl": { "type": "durable-object", "storage": "sqlite" }
+  },
 
   // Durable state: consistent SQLite copy + sealed key file, every 5 minutes when changed, plus 30 daily copies.
   "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "guardianangel-state" }],
@@ -33,7 +37,16 @@
     // Set to your workers.dev URL or custom domain (used for webhooks, secure cookies and HSTS).
     "GA_PUBLIC_URL": "",
     // lite | standard-1 | standard-2 | standard-3 | standard-4 — scanners and test suites need standard-2 or more.
-    "GA_INSTANCE": "standard-2"
+    "GA_INSTANCE": "standard-2",
+    // Multi-tenancy (silo per tenant). Leave empty for a single instance. Set e.g. "ga.example.com", add a DNS
+    // wildcard and the routes "ga.example.com/*" + "*.ga.example.com/*", and set the GA_PLATFORM_TOKEN secret.
+    // Each organisation is then served at https://<slug>.ga.example.com with its own container, database and keys.
+    "GA_TENANT_DOMAIN": "",
+    // Optional extra operator host name (besides GA_TENANT_DOMAIN itself).
+    "GA_PLATFORM_HOST": "",
+    // Optional but recommended: require Cloudflare Access in front of the operator API as well as the token.
+    "GA_ACCESS_TEAM_DOMAIN": "",
+    "GA_ACCESS_AUD": ""
   },
   "secrets": { "required": ["GA_MASTER_SECRET", "GA_BOOTSTRAP_TOKEN"] }
 }

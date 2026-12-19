@@ -24,6 +24,8 @@ runcmd:
   - [sh, -c, "systemctl enable --now docker"]
   - [sh, -c, "mkdir -p /opt && git clone https://github.com/vvipinthomas/GuardianAngel.git /opt/guardianangel"]
   - [sh, -c, ". /etc/guardianangel.env && cd /opt/guardianangel && git -c advice.detachedHead=false checkout \"$GA_VERSION\""]
+  # Shared token between the server and the isolated runner for repository tests (generated once, root-only).
+  - [sh, -c, "cd /opt/guardianangel && [ -f .env ] || (umask 077 && echo GA_RUNNER_TOKEN=$(openssl rand -hex 32) > .env)"]
   - [sh, -c, "set -a && . /etc/guardianangel.env && set +a && cd /opt/guardianangel && docker compose -f docker-compose.yml -f deploy/docker-compose.tls.yml up -d --build"]
   - [sh, -c, "sleep 20; cd /opt/guardianangel && docker compose logs guardianangel | grep -A2 'bootstrap token' > /root/guardianangel-bootstrap.txt; chmod 600 /root/guardianangel-bootstrap.txt"]
 # Read the one-time token with:  sudo cat /root/guardianangel-bootstrap.txt   (then delete the file)

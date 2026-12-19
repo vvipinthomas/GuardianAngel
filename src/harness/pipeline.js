@@ -10,12 +10,14 @@ import { get, all, run, id, now, audit, event, setting } from '../db.js';
 import { open, sign, sha256 } from '../crypto.js';
 import { syncWorktree, commitAndPush, openChangeRequest, sh } from './forge.js';
 import { scanAll, riskScore } from './scanners.js';
-import { recon, featureInventory, runBehaviour, compare } from './baseline.js';
+import { recon, featureInventory, runBehaviour, compare, execMode, setWorkRoot } from './baseline.js';
 import { planFixes, postApply } from './fixer.js';
 import { ask, killed } from '../agents/runtime.js';
 
-let DATA = './data';
-export function setDataDir(d) { DATA = d; }
+let DATA = './data', WORK = './data/work';
+/** Data dir for patches; work dir (shared with the isolated runner) for repository worktrees. */
+export function setDataDir(d, work = process.env.GA_WORK_DIR || path.join(d, 'work')) { DATA = d; WORK = path.resolve(work); setWorkRoot(WORK); }
+export const workDir = () => WORK;
 const queue = []; let active = 0;
 const listeners = new Set();
 export const onJobEvent = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
@@ -48,10 +50,25 @@ async function resetTree(dir) {
   await sh('git', ['clean', '-fd', '-e', 'node_modules', '-e', '.venv', '-e', 'target', '-e', '.gradle', '-e', 'bin', '-e', 'obj'], { cwd: dir });
 }
 
+/**
+ * forge = 'local' paths must resolve (after symlinks) inside one of GA_LOCAL_REPO_ROOTS (comma-separated, default
+ * /repos) and never inside GuardianAngel's own data, keyring or work folders. Returns the real path or throws 400.
+ */
+export function localRepoPath(url) {
+  const bad = (m) => Object.assign(new Error(m), { status: 400 });
+  const roots = String(process.env.GA_LOCAL_REPO_ROOTS || '/repos').split(',').map((s) => s.trim()).filter(Boolean);
+  let real; try { real = fs.realpathSync(String(url).replace(/^file:\/\//, '')); } catch { throw bad(`Local path not found: ${url}`); }
+  const under = (p, root) => { let r; try { r = fs.realpathSync(root); } catch { return false; } return p === r || p.startsWith(r + path.sep); };
+  const own = [DATA, WORK, process.env.GA_KEYRING_DIR || path.join(DATA, '..', 'keyring')];
+  if (own.some((d) => under(real, d) || under(d, real))) throw bad('Local repositories cannot include GuardianAngel’s own data, keyring or work folders');
+  if (!roots.some((r) => under(real, r))) throw bad(`Local repositories must be inside ${roots.join(' or ')} (set GA_LOCAL_REPO_ROOTS)`);
+  if (!fs.statSync(real).isDirectory()) throw bad('Local repository path must be a folder');
+  return real;
+}
+
 async function prepareLocal(repo, dir) {
   // forge = 'local': a folder on the GuardianAngel host (mounted read-only into the container).
-  const src = repo.url.replace(/^file:\/\//, '');
-  if (!fs.existsSync(src)) throw new Error(`Local path not found: ${src}`);
+  const src = localRepoPath(repo.url);
   fs.rmSync(dir, { recursive: true, force: true });
   if (fs.existsSync(path.join(src, '.git'))) { const r = await sh('git', ['clone', '--depth', '50', src, dir]); if (r.code) throw new Error(r.err); }
   else {
@@ -67,7 +84,7 @@ export async function runJob(jid) {
   const mode = JSON.parse(job.summary || '{}').mode || 'fix';
   run('UPDATE jobs SET status=?, updated=? WHERE id=?', 'running', now(), jid);
   const token = repo.token_sealed ? open(repo.token_sealed, 'repo:' + repo.id) : '';
-  const dir = path.join(DATA, 'work', repo.id);
+  const dir = path.join(WORK, repo.id);
   const L = (a) => (m, lvl) => log(jid, a, m, lvl);
   const t0 = now();
 
@@ -87,7 +104,8 @@ export async function runJob(jid) {
 
   // 2 — Verifier baseline
   let before = null;
-  if (mode === 'fix' && (cmds.testCmd || cmds.buildCmd)) {
+  if (mode === 'fix' && (cmds.testCmd || cmds.buildCmd) && execMode() === 'off') L('Verifier')('Repository code is not executed: no isolated runner is configured (GA_RUNNER_URL). Fixes are verified by feature inventory only and flagged for human review.', 'warn');
+  else if (mode === 'fix' && (cmds.testCmd || cmds.buildCmd)) {
     stage(jid, 'baseline');
     L('Verifier')(`Recording behaviour baseline: ${[cmds.installCmd, cmds.buildCmd, cmds.testCmd].filter(Boolean).join(' → ')}`);
     before = await runBehaviour(dir, cmds, L('Verifier'));

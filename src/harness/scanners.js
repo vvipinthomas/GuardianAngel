@@ -165,7 +165,7 @@ async function trivy(root, log) {
 }
 async function gitleaks(root, log) {
   const rep = path.join(os.tmpdir(), `gl-${Date.now()}.json`);
-  await sh('gitleaks', ['detect', '--no-git', '--source', '.', '--report-format', 'json', '--report-path', rep, '--redact'], { cwd: root, timeout: 600000 });
+  await sh('gitleaks', ['dir', '.', '--report-format', 'json', '--report-path', rep, '--redact', '--no-banner'], { cwd: root, timeout: 600000 });
   try { const j = JSON.parse(fs.readFileSync(rep, 'utf8')); fs.rmSync(rep, { force: true }); log(`Gitleaks: ${j.length} results`);
     return j.map((x) => ({ tool: 'gitleaks', rule: x.RuleID, severity: 'critical', title: `Secret: ${x.Description}`, file: x.File, line: x.StartLine }));
   } catch { return []; }

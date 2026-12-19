@@ -17,9 +17,11 @@ import * as SSO from './sso.js';
 import * as ACC from './accounts.js';
 import * as MAIL from './mail.js';
 import * as PORTAL from './portal.js';
+import * as PRIVACY from './privacy.js';
 import * as MCP from './mcp/gateway.js';
-import { seedCrew, runAgent, stopRun, setKill, killed, onRunEvent } from './agents/runtime.js';
-import { enqueue, onJobEvent, setDataDir } from './harness/pipeline.js';
+import { seedCrew, runAgent, stopRun, setKill, killed, onRunEvent, openRun } from './agents/runtime.js';
+import { enqueue, onJobEvent, setDataDir, localRepoPath, workDir } from './harness/pipeline.js';
+import { execMode } from './harness/baseline.js';
 import { listRepos, whoami, parseRepoUrl, installWebhook, verifyGithubSig, verifyGitlabToken } from './harness/forge.js';
 import { detectTools } from './harness/scanners.js';
 
@@ -36,8 +38,9 @@ const ALLOWED_HOSTS = new Set((process.env.GA_ALLOWED_HOSTS || `localhost:${PORT
 const masterSecret = process.env.GA_MASTER_SECRET || (process.env.GA_MASTER_SECRET_FILE && fs.existsSync(process.env.GA_MASTER_SECRET_FILE) ? fs.readFileSync(process.env.GA_MASTER_SECRET_FILE, 'utf8').trim() : '') || null; // nosemgrep: node_secret — read from the environment / a mounted secret, never hard-coded
 const KEYRING = path.resolve(process.env.GA_KEYRING_DIR || path.join(ROOT, 'keyring'));
 let READY = false;
+process.umask(0o007); // nothing GuardianAngel writes is world-readable; the work volume is shared with the runner by group
 function afterUnlock() {
-  openDb(DATA); setDataDir(DATA); seedCrew();
+  openDb(DATA); setDataDir(DATA); seedCrew(); PRIVACY.scheduleRetention();
   if (!setting('policy')) setSetting('policy', { routing: 'ordered', piiOnlyZeroRetention: false, allowedRegions: [], cacheTtlSec: 600, timeoutSec: 120, maxParallelJobs: 2, minRiskToFix: 10, openPRs: true, mcpAutoApproveClean: false, mcpRequireHttps: false });
   if (!setting('webhook_secret')) setSetting('webhook_secret', seal(randomToken(32), 'webhook'));
   if (process.env.GA_RESET_BOOTSTRAP === '1') A.resetBootstrap();
@@ -46,6 +49,9 @@ function afterUnlock() {
   if (envBoot && envBoot.length >= 24 && get('SELECT COUNT(*) c FROM users').c === 0) setSetting('bootstrap_hash', sha256(envBoot));
   const boot = envBoot ? null : A.bootstrapToken();
   if (boot) console.log(`\n  ┌──────────────────────────────────────────────────────────────┐\n  │ GuardianAngel first-run setup                                │\n  │ Open ${PUBLIC_URL.padEnd(56)}│\n  │ One-time bootstrap token: ${boot.padEnd(35)}│\n  └──────────────────────────────────────────────────────────────┘\n`);
+  const em = execMode();
+  if (em === 'local') console.warn('  ! GA_ALLOW_LOCAL_EXEC=1: repository tests run inside this container and could read its keys and data. Use the isolated runner (GA_RUNNER_URL) in production.');
+  else if (em === 'off') console.log('  i No isolated runner (GA_RUNNER_URL): repository tests are not executed; fixes are verified by feature inventory and flagged for review.');
   READY = true;
 }
 const vaultInit = await KS.initVault({ dataDir: DATA, keyringDir: KEYRING, masterSecret });
@@ -206,6 +212,8 @@ R('POST', '/api/providers', ({ s, body }) => {
   const pid = body.id || id('p_');
   const exists = get('SELECT * FROM providers WHERE id=?', pid);
   const extra = JSON.stringify(pick(body.extra || {}, ['apiVersion', 'region']));
+  // Data residency needs every provider's region. Bedrock's is in its endpoint; others must be set by the admin.
+  body.region = String(body.region || (body.kind === 'bedrock' ? (/bedrock-runtime(?:-fips)?\.([a-z0-9-]+)\./.exec(base)?.[1] || body.extra?.region || '') : '')).trim().toLowerCase().slice(0, 40);
   if (exists) run('UPDATE providers SET name=?, kind=?, base_url=?, extra=?, region=?, zero_retention=?, enabled=? WHERE id=?', body.name, body.kind, base, extra, body.region || '', body.zero_retention ? 1 : 0, body.enabled === false ? 0 : 1, pid);
   else run('INSERT INTO providers(id,name,kind,base_url,extra,region,zero_retention,created) VALUES(?,?,?,?,?,?,?,?)', pid, body.name, body.kind, base, extra, body.region || '', body.zero_retention ? 1 : 0, now());
   if (body.api_key) run('UPDATE providers SET key_sealed=? WHERE id=?', seal(body.api_key, 'provider:' + pid), pid);
@@ -387,7 +395,7 @@ R('POST', '/api/agents', ({ s, body }) => {
   audit(s.email, ex ? 'agent.update' : 'agent.create', v.name, { model: v.model, tools: v.tools }); return { ok: true };
 }, { perm: 'agents' });
 R('POST', '/api/agents/:id/run', ({ s, p, body }) => runAgent(s.email, p.id, String(body.input || '').slice(0, 20000)), { perm: 'agents' });
-R('GET', '/api/runs', () => all('SELECT r.*, a.name agent FROM agent_runs r LEFT JOIN agents a ON a.id=r.agent_id ORDER BY started DESC LIMIT 50').map((r) => ({ ...r, steps: parse(r.steps, []) })), { perm: 'read' });
+R('GET', '/api/runs', () => all('SELECT r.*, a.name agent FROM agent_runs r LEFT JOIN agents a ON a.id=r.agent_id ORDER BY started DESC LIMIT 50').map(openRun), { perm: 'read' });
 R('POST', '/api/runs/:id/stop', ({ s, p }) => { stopRun(s.email, p.id); return { ok: true }; }, { perm: 'agents' });
 R('POST', '/api/killswitch', ({ s, body }) => { setKill(s.email, !!body.on); return { on: killed() }; }, { perm: 'approve' });
 
@@ -404,7 +412,9 @@ R('POST', '/api/repos', ({ s, body }) => {
   const ids = tx(() => items.map((it) => {
     let forge = body.forge || it.forge, project = it.project, url = it.url;
     if (!url) throw A.httpErr(400, 'url required');
-    if (forge !== 'local') { try { const pr = parseRepoUrl(url); forge ||= pr.forge; project ||= pr.project; if (!/^https:/.test(url)) throw 0; } catch { throw A.httpErr(400, `Invalid https repository URL: ${url}`); } }
+    if ((it.test_cmd || it.install_cmd) && !A.can(s.role, '*')) throw A.httpErr(403, 'Only admins can set custom install or test commands (they run on GuardianAngel infrastructure)');
+    if (forge === 'local') url = localRepoPath(url);
+    else { try { const pr = parseRepoUrl(url); forge ||= pr.forge; project ||= pr.project; if (!/^https:/.test(url)) throw 0; } catch { throw A.httpErr(400, `Invalid https repository URL: ${url}`); } }
     const ex = get('SELECT id FROM repos WHERE url=?', url); if (ex) return ex.id;
     const rid = id('repo_');
     run('INSERT INTO repos(id,name,forge,url,api_base,project,default_branch,test_cmd,install_cmd,created) VALUES(?,?,?,?,?,?,?,?,?,?)', rid, it.name || project || url, forge, url, body.api_base || it.api_base || null, project || null, it.default_branch || 'main', it.test_cmd || null, it.install_cmd || null, now());
@@ -415,8 +425,8 @@ R('POST', '/api/repos', ({ s, body }) => {
   if (body.protectNow) for (const r of ids) enqueue(s.email, r, { mode: body.mode || 'fix', trigger: 'import' });
   return { ids };
 }, { perm: 'harness' });
-R('PUT', '/api/repos/:id', ({ s, p, body }) => { const v = pick(body, ['test_cmd', 'install_cmd', 'default_branch']); for (const [k, val] of Object.entries(v)) run(`UPDATE repos SET ${{ test_cmd: 'test_cmd', install_cmd: 'install_cmd', default_branch: 'default_branch' }[k]}=? WHERE id=?`, val || null, p.id); if (body.token) run('UPDATE repos SET token_sealed=? WHERE id=?', seal(body.token, 'repo:' + p.id), p.id); audit(s.email, 'repo.update', p.id, v); return { ok: true }; }, { perm: 'harness' });
-R('DELETE', '/api/repos/:id', ({ s, p }) => { run('DELETE FROM repos WHERE id=?', p.id); fs.rmSync(path.join(DATA, 'work', p.id.replace(/[^\w-]/g, '')), { recursive: true, force: true }); audit(s.email, 'repo.delete', p.id); return { ok: true }; }, { perm: 'harness' });
+R('PUT', '/api/repos/:id', ({ s, p, body }) => { const v = pick(body, ['test_cmd', 'install_cmd', 'default_branch']); if ((v.test_cmd !== undefined || v.install_cmd !== undefined) && !A.can(s.role, '*')) throw A.httpErr(403, 'Only admins can set custom install or test commands (they run on GuardianAngel infrastructure)'); for (const [k, val] of Object.entries(v)) run(`UPDATE repos SET ${{ test_cmd: 'test_cmd', install_cmd: 'install_cmd', default_branch: 'default_branch' }[k]}=? WHERE id=?`, val || null, p.id); if (body.token) run('UPDATE repos SET token_sealed=? WHERE id=?', seal(body.token, 'repo:' + p.id), p.id); audit(s.email, 'repo.update', p.id, v); return { ok: true }; }, { perm: 'harness' });
+R('DELETE', '/api/repos/:id', ({ s, p }) => { run('DELETE FROM repos WHERE id=?', p.id); fs.rmSync(path.join(workDir(), p.id.replace(/[^\w-]/g, '')), { recursive: true, force: true }); audit(s.email, 'repo.delete', p.id); return { ok: true }; }, { perm: 'harness' });
 R('POST', '/api/repos/:id/protect', ({ s, p, body }) => { if (killed()) throw A.httpErr(423, 'Kill switch is ON'); return { job: enqueue(s.email, p.id, { mode: body.mode === 'scan' ? 'scan' : 'fix' }) }; }, { perm: 'harness' });
 R('POST', '/api/repos/protect-all', ({ s, body }) => { if (killed()) throw A.httpErr(423, 'Kill switch is ON'); return { jobs: all('SELECT id FROM repos').map((r) => enqueue(s.email, r.id, { mode: body.mode === 'scan' ? 'scan' : 'fix' })) }; }, { perm: 'harness' });
 R('POST', '/api/repos/:id/webhook', async ({ s, p }) => {
@@ -454,6 +464,11 @@ R('POST', '/api/users/:id/approve', ({ s, p }) => { ACC.approveUser(s.email, p.i
 R('POST', '/api/users/:id/reject', ({ s, p }) => { ACC.rejectUser(s.email, p.id); return { ok: true }; }, { perm: '*' });
 R('POST', '/api/users/:id/unlock', ({ s, p }) => { A.unlockUser(s.email, p.id); return { ok: true }; }, { perm: '*' });
 R('GET', '/api/budget-periods', () => BUDGET_PERIODS, { perm: 'read' });
+// ---- personal information: access requests and retention (PIPEDA / Quebec Law 25) ----
+const exportReply = (res, data, who) => send(res, 200, JSON.stringify(data, null, 2), { 'content-type': 'application/json', 'content-disposition': `attachment; filename="guardianangel-personal-data-${who.replace(/[^\w.@-]/g, '_')}.json"` });
+R('GET', '/api/me/export', ({ s, res }) => { const d = PRIVACY.exportUser(s.user_id); audit(s.email, 'privacy.export', s.email, { self: true }); exportReply(res, d, s.email); }, { auth: 'session' });
+R('GET', '/api/users/:id/export', ({ s, p, res }) => { const d = PRIVACY.exportUser(p.id); audit(s.email, 'privacy.export', d.account.email); exportReply(res, d, d.account.email); }, { perm: '*' });
+R('POST', '/api/privacy/purge', ({ s }) => ({ removed: PRIVACY.purgeExpired(s.email), retentionDays: security().retentionDays }), { perm: '*' });
 R('GET', '/api/pqc', () => ({ ...publicKeys(), envelope: 'ML-KEM-768 + X25519 → HKDF-SHA-256 → AES-256-GCM', signatures: 'ML-DSA-65 over SHA-256 hash chain' }), { perm: 'read' });
 
 // ---------------- SSE ----------------

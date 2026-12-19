@@ -1,6 +1,7 @@
 # GuardianAngel on Kubernetes (EKS, AKS, GKE or any conformant cluster).
 #   kubectl create namespace guardianangel
-#   kubectl apply -n guardianangel -f deploy/kubernetes/guardianangel.yaml
+#   kubectl -n guardianangel create secret generic guardianangel-runner --from-literal=token=$(openssl rand -hex 32)
+#   kubectl apply -f deploy/kubernetes/guardianangel.yaml
 # Then expose the Service through your ingress controller with TLS, and set GA_PUBLIC_URL / GA_ALLOWED_HOSTS.
 #
 # Exactly ONE replica: the SQLite database lives on the pod's ReadWriteOnce volume.
@@ -8,16 +9,22 @@
 #   EKS (IRSA):          eks.amazonaws.com/role-arn: arn:aws:iam::<acct>:role/GuardianAngel
 #   AKS (Workload ID):   azure.workload.identity/client-id: <client-id>   (+ pod label azure.workload.identity/use: "true")
 #   GKE (Workload ID):   iam.gke.io/gcp-service-account: guardianangel@<project>.iam.gserviceaccount.com
+#
+# The "runner" container runs UNTRUSTED repository code (install/build/test). It shares only the work volume with the
+# server, runs as a different user, mounts neither /data nor /keyring and gets no GuardianAngel secrets. The pod
+# annotations below keep the EKS and AKS identity webhooks from injecting cloud credentials into it.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: guardianangel
+  namespace: guardianangel
 automountServiceAccountToken: false
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: guardianangel
+  namespace: guardianangel
 spec:
   selector: { app: guardianangel }
   ports: [{ name: http, port: 4000, targetPort: 4000 }]
@@ -26,6 +33,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: guardianangel
+  namespace: guardianangel
 spec:
   serviceName: guardianangel
   replicas: 1
@@ -33,13 +41,16 @@ spec:
   template:
     metadata:
       labels: { app: guardianangel }
+      annotations:
+        eks.amazonaws.com/skip-containers: runner
+        azure.workload.identity/skip-containers: runner
     spec:
       serviceAccountName: guardianangel
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
-        fsGroup: 10001
+        fsGroup: 10010                    # gawork: the server and the runner share the work volume through this group
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: guardianangel
@@ -51,6 +62,10 @@ spec:
             - { name: GA_TRUST_PROXY, value: "1" }
             - { name: GA_DATA_DIR, value: /data }
             - { name: GA_KEYRING_DIR, value: /keyring }
+            - { name: GA_WORK_DIR, value: /work }
+            - { name: GA_RUNNER_URL, value: "http://127.0.0.1:4100" }
+            - name: GA_RUNNER_TOKEN
+              valueFrom: { secretKeyRef: { name: guardianangel-runner, key: token } }
             # Optional instead of a KMS slot: GA_MASTER_SECRET from a Kubernetes Secret
             # - name: GA_MASTER_SECRET
             #   valueFrom: { secretKeyRef: { name: guardianangel, key: master-secret } }
@@ -60,7 +75,7 @@ spec:
             capabilities: { drop: [ALL] }
           resources:
             requests: { cpu: 500m, memory: 1Gi }
-            limits: { memory: 4Gi }
+            limits: { cpu: "2", memory: 4Gi }
           readinessProbe:
             httpGet: { path: /health, port: 4000, httpHeaders: [{ name: Host, value: "localhost:4000" }] }
             periodSeconds: 10
@@ -71,11 +86,37 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /data }
             - { name: data, mountPath: /keyring, subPath: keyring }   # use a separate volume if you rely on the auto key
+            - { name: work, mountPath: /work }
             - { name: tmp, mountPath: /tmp }
             - { name: home, mountPath: /home/ga }
+        - name: runner
+          image: ghcr.io/vvipinthomas/guardianangel:1.1.1   # same image as the server
+          command: ["node", "--disable-warning=ExperimentalWarning", "src/harness/runner.js"]
+          env:
+            - { name: GA_RUNNER_BIND, value: "127.0.0.1" }   # reachable only from inside the pod
+            - { name: GA_WORK_DIR, value: /work }
+            - { name: HOME, value: /home/garunner }
+            - name: GA_RUNNER_TOKEN
+              valueFrom: { secretKeyRef: { name: guardianangel-runner, key: token } }
+          securityContext:
+            runAsUser: 10002
+            runAsGroup: 10010
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { cpu: "2", memory: 6Gi }
+          volumeMounts:                                       # deliberately NO data or keyring mounts
+            - { name: work, mountPath: /work }
+            - { name: runner-tmp, mountPath: /tmp }
+            - { name: runner-home, mountPath: /home/garunner }
       volumes:
+        - { name: work, emptyDir: { sizeLimit: 20Gi } }       # worktree cache; rebuilt after a restart
         - { name: tmp, emptyDir: { sizeLimit: 2Gi } }
         - { name: home, emptyDir: { sizeLimit: 1Gi } }
+        - { name: runner-tmp, emptyDir: { sizeLimit: 4Gi } }
+        - { name: runner-home, emptyDir: { sizeLimit: 2Gi } }
   volumeClaimTemplates:
     - metadata: { name: data }
       spec:
@@ -87,6 +128,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: guardianangel
+  namespace: guardianangel
 spec:
   podSelector: { matchLabels: { app: guardianangel } }
   policyTypes: [Ingress]

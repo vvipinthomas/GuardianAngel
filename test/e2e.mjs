@@ -92,7 +92,7 @@ const fixture = http.createServer(async (req, res) => {
       const f = new URLSearchParams(body); const c = IDP.codes.get(f.get('code')); IDP.codes.delete(f.get('code'));
       if (!c || f.get('client_secret') !== 'idp-client-secret' || crypto.createHash('sha256').update(f.get('code_verifier') || '').digest('base64url') !== c.challenge) return send(400, { error: 'invalid_grant' });
       const now = Math.floor(Date.now() / 1000);
-      const claims = { iss: ISS, aud: c.client, sub: c.user.sub, email: c.user.email, email_verified: true, name: c.user.name, groups: c.user.groups || [], nonce: c.nonce, iat: now, exp: now + 300 };
+      const claims = { iss: ISS, aud: c.client, sub: c.user.sub, email: c.user.email, email_verified: 'email_verified' in c.user ? c.user.email_verified : true, name: c.user.name, groups: c.user.groups || [], nonce: c.nonce, iat: now, exp: now + 300 };
       const head = Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'k1', typ: 'JWT' })).toString('base64url'), pay = Buffer.from(JSON.stringify(claims)).toString('base64url');
       const sig = crypto.sign('sha256', Buffer.from(head + '.' + pay), c.user.badSig ? IDP.evil : IDP.priv).toString('base64url');
       return send(200, { access_token: 'x', token_type: 'Bearer', id_token: `${head}.${pay}.${sig}` });
@@ -115,6 +115,7 @@ const fixture = http.createServer(async (req, res) => {
     }
     return send(200, { id: 'c1', object: 'chat.completion', model: j.model, choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } });
   }
+  if (req.url === '/v1/embeddings') { providerSaw.push(j); return send(200, { object: 'list', data: [].concat(j.input).map((_, i) => ({ object: 'embedding', index: i, embedding: [0.1, 0.2] })), usage: { prompt_tokens: 8, total_tokens: 8 } }); }
   // MCP server (Streamable HTTP, JSON responses)
   if (req.url === '/mcp') {
     res.setHeader('mcp-session-id', 'sess-1');
@@ -159,7 +160,14 @@ const KMS_ENV = { AZURE_TENANT_ID: 'ga-tenant', AZURE_CLIENT_ID: 'ga-client', AZ
   AWS_ACCESS_KEY_ID: 'AKIDGATEST', AWS_SECRET_ACCESS_KEY: 'aws-test-secret', AWS_REGION: 'us-east-1', AWS_ENDPOINT_URL_KMS: `http://localhost:${FIX}/aws-kms/`,
   GCE_METADATA_HOST: `localhost:${FIX}`, CLOUDSDK_API_ENDPOINT_OVERRIDES_CLOUDKMS: `http://localhost:${FIX}/gcp-kms/` };
 const MASTER = crypto.randomBytes(24).toString('hex');
-const env = { ...process.env, ...KMS_ENV, GA_INTERNAL_TOKEN: INTERNAL, PORT: String(PORT), GA_DATA_DIR: path.join(TMP, 'data'), GA_KEYRING_DIR: path.join(TMP, 'keyring'), GA_MASTER_SECRET: MASTER, GA_OSV_URL: `http://localhost:${FIX}`, GA_SEMGREP_CONFIG: path.join(ROOT, 'src/harness/rules/ga-rules.yml') };
+// The isolated runner for untrusted repository code (its own process here; its own container in production).
+const RUNNER_TOKEN = crypto.randomBytes(24).toString('hex'), RPORT = PORT + 9;
+const runnerEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GA_')));
+const runner = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/harness/runner.js'], { cwd: ROOT, env: { ...runnerEnv, GA_RUNNER_TOKEN: RUNNER_TOKEN, GA_RUNNER_PORT: String(RPORT), GA_RUNNER_BIND: '127.0.0.1', GA_WORK_DIR: path.join(TMP, 'work'), GA_DATA_DIR: path.join(TMP, 'no-data'), GA_KEYRING_DIR: path.join(TMP, 'no-keyring') } });
+let rout = ''; runner.stdout.on('data', (d) => (rout += d)); runner.stderr.on('data', (d) => (rout += d));
+for (let i = 0; i < 50 && !/listening/.test(rout); i++) await new Promise((r) => setTimeout(r, 200));
+if (!/listening/.test(rout)) throw new Error('runner did not start: ' + rout);
+const env = { ...process.env, ...KMS_ENV, GA_RUNNER_URL: `http://127.0.0.1:${RPORT}`, GA_RUNNER_TOKEN: RUNNER_TOKEN, GA_WORK_DIR: path.join(TMP, 'work'), GA_LOCAL_REPO_ROOTS: TMP, GA_INTERNAL_TOKEN: INTERNAL, PORT: String(PORT), GA_DATA_DIR: path.join(TMP, 'data'), GA_KEYRING_DIR: path.join(TMP, 'keyring'), GA_MASTER_SECRET: MASTER, GA_OSV_URL: `http://localhost:${FIX}`, GA_SEMGREP_CONFIG: path.join(ROOT, 'src/harness/rules/ga-rules.yml') };
 /** Start another GuardianAngel process; resolves once it listens. */
 async function bootServer(port, extra, strip = []) {
   const e = { ...env, PORT: String(port), ...extra }; for (const k of strip) delete e[k];
@@ -192,7 +200,9 @@ try {
   assert.equal(r.body.mustEnrollMfa, true);
   assert.equal((await call('GET', '/api/overview')).status, 403); ok('admin blocked until MFA enrolled');
   r = await call('POST', '/api/mfa/enroll', {}); const MFA_SECRET = r.body.secret;
-  assert.equal((await call('POST', '/api/mfa/confirm', { code: totp(r.body.secret) })).status, 200); ok('TOTP MFA enrolment (RFC 6238)');
+  const firstCode = totp(r.body.secret);
+  assert.equal((await call('POST', '/api/mfa/confirm', { code: firstCode })).status, 200); ok('TOTP MFA enrolment (RFC 6238)');
+  assert.equal((await call('POST', '/api/mfa/verify', { code: firstCode })).status, 401); ok('a TOTP code cannot be used twice (replay refused)');
   const saveCsrf = csrf; csrf = '';
   assert.equal((await call('POST', '/api/keys', { name: 'x' })).status, 403); csrf = saveCsrf; ok('CSRF token enforced on state changes');
   const ks = fs.readFileSync(path.join(TMP, 'data', 'keys.sealed.json'), 'utf8'); assert.ok(!/BEGIN|"sk"/.test(ks)); ok('long-term PQ keys sealed on disk (scrypt KEK + AES-256-GCM)');
@@ -251,7 +261,13 @@ try {
   await call('PUT', '/api/policy', { defaultAgentModel: 'smart', policy: {} });
   await call('POST', '/api/agents', { name: 'Helper', model: 'smart', system: 'Be brief.', skills: 'pr-writing', budget: 1 });
   const helper = (await call('GET', '/api/agents')).body.find((a) => a.name === 'Helper');
-  r = await call('POST', `/api/agents/${helper.id}/run`, { input: 'Say hello' }); assert.equal(r.body.status, 'done'); ok('custom agent runs through the gateway');
+  r = await call('POST', `/api/agents/${helper.id}/run`, { input: 'Say hello to bob@acme.ca' }); assert.equal(r.body.status, 'done'); ok('custom agent runs through the gateway');
+  {
+    const { DatabaseSync } = await import('node:sqlite'); const rdb = new DatabaseSync(path.join(TMP, 'data', 'guardianangel.db'), { readOnly: true });
+    const row = rdb.prepare('SELECT input, output, steps FROM agent_runs WHERE id=?').get(r.body.id); rdb.close();
+    assert.ok([row.input, row.output, row.steps].every((v) => String(v).startsWith('{"v":1,"alg":"ML-KEM')) && !String(row.input).includes('bob@acme.ca'));
+    const runs = (await call('GET', '/api/runs')).body; assert.equal(runs.find((x) => x.id === r.body.id).input, 'Say hello to bob@acme.ca'); ok('agent run input, output and steps sealed at rest; readable in the console');
+  }
   await call('POST', '/api/killswitch', { on: true });
   assert.equal((await call('POST', `/api/agents/${helper.id}/run`, { input: 'x' })).status, 423); ok('kill switch stops agents');
   await call('POST', '/api/killswitch', { on: false });
@@ -280,7 +296,7 @@ try {
   r = await call('PUT', `/api/keys/${anaKeyRow.id}`, { budget: 0.0001, budget_period: 'monthly', rpm: 5 }); assert.equal(r.status, 200);
   keyRows = (await call('GET', '/api/keys')).body; const edited = keyRows.find((k) => k.id === anaKeyRow.id); assert.ok(edited.spent > 0 && edited.budget_period === 'monthly' && edited.rpm === 5); ok('key edited; period switch recomputes spend from the ledger');
   assert.equal((await gw({ model: 'smart', messages: [{ role: 'user', content: 'y' }] }, ANAKEY)).status, 402); ok('key budget still enforced after edit');
-  const sp = (await call('GET', '/api/spend?days=1')).body; assert.ok(sp.byUser.some((u) => u.name === 'ana@acme.ca') && sp.byTeam.some((t) => t.name === 'support')); ok('spend report by user and by team');
+  let sp = (await call('GET', '/api/spend?days=1')).body; assert.ok(sp.byUser.some((u) => u.name === 'ana@acme.ca') && sp.byTeam.some((t) => t.name === 'support')); ok('spend report by user and by team');
   const ana2 = client(); assert.equal((await ana2('POST', '/api/login', { email: 'ana@acme.ca', password: 'ana-password-123' })).status, 200);
   assert.equal((await ana2('GET', '/api/users')).status, 403); ok('developers cannot manage users');
   await call('PUT', `/api/users/${ANA}`, { disabled: true });
@@ -323,6 +339,39 @@ try {
   await call('DELETE', `/api/guardrails/${nr.id}`);
   assert.equal((await gw({ model: 'smart', messages: [{ role: 'user', content: 'say refund' }] }, OPT)).status, 200); ok('deleting a rule removes it from keys that opted in');
   for (const x of (await call('GET', '/api/guardrails')).body.rules) await call('DELETE', `/api/guardrails/${x.id}`);
+
+  console.log('\nCanadian personal information (PIPEDA · Quebec Law 25) and data residency');
+  const CA = "Client SIN: 046 454 286. Ontario card 1234-567-890-AB. RAMQ: DUPJ 8501 1234. BC 9912 345 678. Postal code K1A 0B1. Passport number: AB123456. Driver's licence A1234-56789-01234. Account 12345-003-1234567. Date de naissance : 12 mars 1985. Numéro d'assurance sociale 123 456 789.";
+  const CA_VALUES = ['046 454 286', '1234-567-890-AB', 'DUPJ 8501 1234', '9912 345 678', 'K1A 0B1', 'AB123456', 'A1234-56789-01234', '12345-003-1234567', '12 mars 1985', '123 456 789'];
+  r = await call('POST', '/api/guardrails/test', { text: CA, stage: 'input' });
+  assert.deepEqual(r.body.pii, { SIN: 2, HEALTH_CARD: 3, POSTAL_CODE: 1, PASSPORT: 1, DRIVERS_LICENCE: 1, BANK_ACCOUNT: 1, DOB: 1 }, JSON.stringify(r.body));
+  assert.ok(CA_VALUES.every((v) => !r.body.text.includes(v))); ok('Canadian identifiers detected: SIN, OHIP/RAMQ/BC health numbers, postal code, passport, licence, bank account, birth date (EN/FR)');
+  r = await call('POST', '/api/guardrails/test', { text: 'Passport number: required. Order 123456 shipped to room 404 on 2024-05-01. Version 1.2.3.', stage: 'input' });
+  assert.deepEqual(r.body.pii, {}, JSON.stringify(r.body)); ok('no false positives on ordinary numbers, dates and labels without values');
+  r = await (await gw({ model: 'smart', messages: [{ role: 'user', content: CA }] })).json();
+  assert.ok(CA_VALUES.every((v) => !providerSaw.at(-1).messages[0].content.includes(v))); assert.ok(CA_VALUES.every((v) => r.choices[0].message.content.includes(v))); ok('provider never sees Canadian identifiers; the reply restores them');
+  r = await call('POST', '/api/keys', { name: 'observer', profile: 'observe' }); const OBS = r.body.key;
+  await gw({ model: 'smart', messages: [{ role: 'user', content: 'Mail jane.doe@example.com' }] }, OBS);
+  assert.ok(!providerSaw.at(-1).messages[0].content.includes('jane.doe@example.com')); ok('PII floor: even "observe" keys pseudonymise personal information');
+  await call('PUT', '/api/security', { piiAlwaysProtect: false });
+  await gw({ model: 'smart', messages: [{ role: 'user', content: 'Mail jane.doe@example.com' }] }, OBS);
+  assert.ok(providerSaw.at(-1).messages[0].content.includes('jane.doe@example.com')); await call('PUT', '/api/security', { piiAlwaysProtect: true }); ok('PII floor is an audited admin setting');
+  await gw({ model: 'smart', messages: [{ role: 'user', content: 'look him up' }, { role: 'assistant', content: null, tool_calls: [{ id: 't1', type: 'function', function: { name: 'lookup', arguments: '{"email":"bob@acme.ca","sin":"SIN 046 454 286"}' } }] }, { role: 'tool', tool_call_id: 't1', content: 'found' }] });
+  const tca = providerSaw.at(-1).messages[1].tool_calls[0].function.arguments; assert.ok(!tca.includes('bob@acme.ca') && !tca.includes('046 454 286') && JSON.parse(tca).email === '⟦EMAIL_1⟧'); ok('tool-call arguments in the conversation are pseudonymised too');
+  const emb = (b, k = KEY) => fetch(`${BASE}/v1/embeddings`, { method: 'POST', headers: { authorization: `Bearer ${k}`, 'content-type': 'application/json' }, body: JSON.stringify(b) });
+  r = await emb({ model: 'smart', input: ['Contact jane@x.io', 'SIN 046 454 286, postal code H2X 1Y4'] }); assert.equal(r.status, 200);
+  assert.ok(!JSON.stringify(providerSaw.at(-1).input).match(/jane@x\.io|046 454 286|H2X 1Y4/) && (await r.json()).guardianangel.redactions === 3); ok('embeddings: PII pseudonymised before the provider sees it');
+  assert.equal((await emb({ model: 'smart', input: 'key AKIAIOSFODNN7EXAMPLE' })).status, 400); ok('embeddings: credentials blocked');
+  await call('PUT', '/api/policy', { policy: { allowedRegions: ['canada'] } });
+  assert.equal((await gw({ model: 'smart', messages: [{ role: 'user', content: 'hi' }] })).status, 404); ok('data residency fails closed: a provider with no region is never used');
+  await call('POST', '/api/providers', { id: pid, kind: 'custom', name: 'fixture', base_url: `http://localhost:${FIX}/v1`, region: 'ca-central-1', zero_retention: true });
+  assert.equal((await gw({ model: 'smart', messages: [{ role: 'user', content: 'hi' }] })).status, 200); ok('"canada" residency preset admits Canadian cloud regions (ca-central-1)');
+  await call('PUT', '/api/policy', { policy: { allowedRegions: [] } });
+  sp = (await call('GET', '/api/spend?days=1')).body; assert.ok(!JSON.stringify(sp).includes('ana@acme.ca') && sp.byUser.some((u) => u.name.startsWith('deleted-user-'))); ok('erasure: a deleted person’s email is replaced by a pseudonym in usage records');
+  r = await call('GET', '/api/me/export'); assert.equal(r.body.format, 'guardianangel-personal-data/1'); assert.ok(r.body.account.email === 'admin@acme.ca' && Array.isArray(r.body.usage) && !JSON.stringify(r.body).match(/totp_sealed|key_hash|"pw"/)); ok('access request: people download everything held about them (no secrets)');
+  assert.equal((await call('PUT', '/api/security', { retentionDays: 5 })).body.retentionDays, 30); r = await call('POST', '/api/privacy/purge', {}); assert.equal(r.status, 200); await call('PUT', '/api/security', { retentionDays: 365 }); ok('retention period enforced (30-day floor) and purge runs on demand');
+  assert.equal((await call('POST', '/api/mcp', { name: 'meta', url: 'http://[::ffff:169.254.169.254]/latest' })).status, 400);
+  assert.equal((await call('POST', '/api/mcp', { name: 'meta6', url: 'http://[fd00:ec2::254]/' })).status, 400); ok('MCP SSRF: cloud metadata blocked in every address form (IPv4-mapped IPv6, AWS IPv6)');
 
   console.log('\nSecurity policy');
   r = await call('PUT', '/api/security', { passwordMinLength: 4, sessionHours: 99 }); assert.equal(r.body.passwordMinLength, 12); assert.equal(r.body.sessionHours, 24); ok('policy can only be tightened past safe floors');
@@ -408,6 +457,8 @@ try {
   assert.match((await ssoLogin({ sub: 'idp-dan', email: 'dan@acme.ca', badSig: true })).location, /signature/); ok('forged ID token signature rejected');
   assert.match((await ssoLogin({ sub: 'idp-impostor', email: 'dan@acme.ca' })).location, /different%20single%20sign-on/); ok('a different identity cannot take over a linked account');
   sl = await ssoLogin({ sub: 'idp-dan', email: 'dan@acme.ca', groups: ['ga-sec'] }); dme = await asCookie(sl.sid, '/api/me'); assert.equal(dme.role, 'security'); ok('IdP groups mapped to roles at sign-in');
+  assert.match((await ssoLogin({ sub: 'idp-cara2', email: 'cara@acme.ca', email_verified: false })).location, /verified/);
+  assert.match((await ssoLogin({ sub: 'idp-cara3', email: 'cara@acme.ca', email_verified: undefined })).location, /verified/); ok('SSO needs an email the IdP verified — no account takeover by unverified email ("nOAuth")');
   sl = await ssoLogin({ sub: 'idp-cara', email: 'cara@acme.ca' }); assert.equal((await asCookie(sl.sid, '/api/me')).email, 'cara@acme.ca'); ok('existing password account linked on first SSO sign-in');
   await call('PUT', `/api/users/${(await call('GET', '/api/users')).body.find((x) => x.email === 'dan@acme.ca').id}`, { disabled: true });
   assert.match((await ssoLogin({ sub: 'idp-dan', email: 'dan@acme.ca' })).location, /disabled/); ok('disabled users cannot sign in with SSO');
@@ -497,6 +548,13 @@ try {
   assert.equal((await call('DELETE', `/api/vault/slots/${awsSlot.id}`)).status, 200); ok('slots can be removed (audited)');
 
   console.log('\nSecurity harness (Scout → Verifier → Sentinel → Triage → Medic → Verifier → Herald)');
+  const rcall = (b, tok = RUNNER_TOKEN) => fetch(`http://127.0.0.1:${RPORT}/run`, { method: 'POST', headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json' }, body: JSON.stringify(b) });
+  assert.equal((await rcall({ dir: '.', cmd: 'id' }, 'wrong-token')).status, 401); assert.equal((await rcall({ dir: '../data', cmd: 'ls' })).status, 400); ok('isolated runner: token required, cannot leave the work volume');
+  assert.equal((await call('POST', '/api/repos', { forge: 'local', name: 'steal-keys', url: path.join(TMP, 'data') })).status, 400);
+  assert.equal((await call('POST', '/api/repos', { forge: 'local', name: 'home', url: os.homedir() })).status, 400); ok('local repositories confined to GA_LOCAL_REPO_ROOTS (never the data or keyring)');
+  await call('POST', '/api/users', { email: 'sec@acme.ca', password: 'security-pass-1234', role: 'security' });
+  const sec = client(); await sec('POST', '/api/login', { email: 'sec@acme.ca', password: 'security-pass-1234' });
+  assert.equal((await sec('POST', '/api/repos', { forge: 'local', name: 'x', url: repo, test_cmd: 'cat /keyring/*' })).status, 403); ok('only admins set custom install/test commands');
   r = await call('POST', '/api/repos', { forge: 'local', name: 'shop-legacy', url: repo });
   const rid = r.body.ids[0];
   r = await call('POST', `/api/repos/${rid}/protect`, { mode: 'fix' }); const jid = r.body.job;
@@ -563,4 +621,4 @@ try {
   }
 } catch (e) {
   console.error('\n  ✗ FAILED:', e.message); console.error(out.slice(-2000)); process.exitCode = 1;
-} finally { srv.kill(); fixture.close(); smtpSrv.close(); }
+} finally { srv.kill(); runner.kill(); fixture.close(); smtpSrv.close(); }

@@ -2,7 +2,7 @@
 // Every model call goes through the same gateway (guardrails, budgets, audit) as external
 // traffic. A global kill switch and per-run cancellation stop agents mid-loop.
 import { all, get, run, id, now, audit, setting, setSetting } from '../db.js';
-import { sha256 } from '../crypto.js';
+import { sha256, seal, open } from '../crypto.js';
 import { complete, agentKey } from '../gateway/router.js';
 import { visibleTools, callTool } from '../mcp/gateway.js';
 
@@ -62,7 +62,7 @@ export async function runAgent(actor, agentId, input) {
   const model = a.model || setting('defaultAgentModel', '');
   if (!model) throw Object.assign(new Error('Set a model for this agent (or a default agent model in Settings)'), { status: 400 });
   const rid = id('run_'); const ctl = new AbortController(); live.set(rid, ctl);
-  run('INSERT INTO agent_runs(id,agent_id,status,input,started) VALUES(?,?,?,?,?)', rid, a.id, 'running', input, now());
+  run('INSERT INTO agent_runs(id,agent_id,status,input,started) VALUES(?,?,?,?,?)', rid, a.id, 'running', sealRun(rid, 'input', input), now());
   audit(actor, 'agent.run', a.name, { run: rid });
   const tools = visibleTools(JSON.parse(a.tools || '[]'));
   const msgs = [{ role: 'system', content: systemPrompt(a) }, { role: 'user', content: input }];
@@ -89,8 +89,18 @@ export async function runAgent(actor, agentId, input) {
   } catch (e) { status = 'error'; output = e.message; }
   live.delete(rid);
   const cost = get('SELECT spent FROM agents WHERE id=?', a.id).spent - a.spent;
-  run('UPDATE agent_runs SET status=?, output=?, steps=?, cost=?, ended=? WHERE id=?', status, output, JSON.stringify(steps), cost, now(), rid);
+  run('UPDATE agent_runs SET status=?, output=?, steps=?, cost=?, ended=? WHERE id=?', status, sealRun(rid, 'output', output), sealRun(rid, 'steps', JSON.stringify(steps)), cost, now(), rid);
   emit({ run: rid, kind: 'end', status });
   return { id: rid, status, output, steps, cost };
+}
+// Agent inputs, outputs and tool results can contain personal information: they are sealed at rest like every secret.
+const sealed = (v) => typeof v === 'string' && v.startsWith('{"v":1,"alg":"ML-KEM');
+const sealRun = (rid, field, v) => seal(String(v ?? ''), `run:${rid}:${field}`);
+const openField = (rid, field, v) => { if (!sealed(v)) return v; try { return open(v, `run:${rid}:${field}`); } catch { return '[unreadable]'; } };
+/** A run row as the console shows it (sealed fields opened; older plaintext rows pass through). */
+export function openRun(r) {
+  const steps = openField(r.id, 'steps', r.steps);
+  let parsed = []; try { parsed = JSON.parse(steps || '[]'); } catch {}
+  return { ...r, input: openField(r.id, 'input', r.input), output: openField(r.id, 'output', r.output), steps: parsed };
 }
 export function stopRun(actor, rid) { live.get(rid)?.abort(); audit(actor, 'agent.run_stop', rid); }

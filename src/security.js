@@ -13,6 +13,9 @@ export const SECURITY_DEFAULTS = {
   devKeyBudgetCap: 50,     // highest budget (USD) a developer may give their own key
   gatewayIpAllowlist: [],  // CIDRs/IPs allowed to call /v1 and /mcp; empty = any
   maxPromptChars: 0,       // 0 = no limit; otherwise reject prompts longer than this
+  // Privacy (PIPEDA principle 4.5 / Quebec Law 25: limit use, disclosure and retention of personal information)
+  piiAlwaysProtect: true,  // PII is pseudonymised for EVERY key, even ones on the "observe" profile
+  retentionDays: 365,      // gateway usage records, agent runs, job logs and expired tokens older than this are deleted; 0 = keep
 };
 
 const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -41,6 +44,8 @@ export function updateSecurity(input) {
   if (input.mfaForAll !== undefined) v.mfaForAll = !!input.mfaForAll;
   if (input.maxKeyDays !== undefined) v.maxKeyDays = clampInt(input.maxKeyDays, 0, 3650, cur.maxKeyDays);
   if (input.devKeyBudgetCap !== undefined) v.devKeyBudgetCap = Math.max(0, Number(input.devKeyBudgetCap) || 0);
+  if (input.piiAlwaysProtect !== undefined) v.piiAlwaysProtect = !!input.piiAlwaysProtect;
+  if (input.retentionDays !== undefined) { const d = Math.round(Number(input.retentionDays)); v.retentionDays = d === 0 ? 0 : clampInt(d, 30, 3650, cur.retentionDays); }
   if (input.maxPromptChars !== undefined) v.maxPromptChars = clampInt(input.maxPromptChars, 0, 10_000_000, cur.maxPromptChars);
   if (input.gatewayIpAllowlist !== undefined) {
     const list = (Array.isArray(input.gatewayIpAllowlist) ? input.gatewayIpAllowlist : String(input.gatewayIpAllowlist).split(/[\s,]+/)).map((s) => String(s).trim()).filter(Boolean);

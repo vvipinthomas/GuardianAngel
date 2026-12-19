@@ -158,9 +158,17 @@ export async function finishSso(q, browserCookie, publicUrl, ip) {
   const tok = await getJson(cfg.token_endpoint, { method: 'POST', body: form, headers: { 'content-type': 'application/x-www-form-urlencoded' } });
   const claims = await verifyIdToken(tok.id_token, { cfg, provider: p, nonce: st.nonce });
 
-  const email = String(claims.email || claims.preferred_username || claims.upn || '').trim().toLowerCase();
+  // The email decides which account the person gets, so it must be one the identity provider has VERIFIED —
+  // otherwise anyone who can set a display email in some directory could take over that account ("nOAuth").
+  //  • OpenID Connect: the provider must assert email_verified: true.
+  //  • Entra, single tenant: the address comes from your own directory (UPN or mail), which your admins control.
+  //  • Entra, multi-tenant: other tenants control their users' mail attributes, so require Microsoft's
+  //    domain-ownership proof (the xms_edov optional claim) or a verified_primary_email claim.
+  const multi = p.kind === 'entra' && MULTI_TENANT.includes(p.tenant);
+  const email = String((p.kind === 'entra' && !multi ? claims.email || claims.preferred_username || claims.upn : multi ? [].concat(claims.verified_primary_email || [])[0] || (claims.xms_edov === true || claims.xms_edov === 'true' || claims.xms_edov === 1 ? claims.email : '') : claims.email) || '').trim().toLowerCase();
+  if (p.kind === 'oidc' && claims.email_verified !== true && claims.email_verified !== 'true') throw bad('Your identity provider did not confirm that your email address is verified', 403);
+  if (multi && !email) throw bad('Microsoft did not confirm that your organisation owns your email domain. Ask your admin to add the xms_edov optional claim to the app registration.', 403);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('Your identity provider did not send an email address', 403);
-  if (p.kind === 'oidc' && claims.email_verified === false) throw bad('Your email address is not verified at the identity provider', 403);
   const allowed = jparse(p.allowed_domains, []);
   if (!domainOk(email, allowed)) { audit(email, 'sso.domain_refused', p.name, { ip }); throw bad(`Sign-in is limited to: ${allowed.join(', ')}`, 403); }
   const sub = String(claims.sub || claims.oid || '');

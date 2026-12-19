@@ -1,7 +1,8 @@
 // Generates the two required secrets, stores them in Cloudflare, and prints them ONCE for your password manager.
 import { execSync } from 'node:child_process';
 import crypto from 'node:crypto';
-const put = (name, value) => execSync(`npx wrangler@4 secret put ${name}`, { input: value, stdio: ['pipe', 'inherit', 'inherit'] });
+// The command is built from two constant secret names; the secret value goes through stdin, never the command line.
+const put = (name, value) => execSync(`npx wrangler@4 secret put ${name}`, { input: value, stdio: ['pipe', 'inherit', 'inherit'] }); // nosemgrep: ga-js-child-process-exec
 const master = crypto.randomBytes(48).toString('base64url');
 const boot = crypto.randomBytes(24).toString('base64url');
 put('GA_MASTER_SECRET', master);

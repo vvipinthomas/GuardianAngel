@@ -18,16 +18,27 @@ const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.
 const PROTOCOL = '2025-06-18';
 const sessions = new Map(); // serverId -> mcp-session-id
 
-function isBlockedIp(ip) {
-  if (net.isIPv4(ip)) { const [a, b] = ip.split('.').map(Number); return a === 169 && b === 254 || a === 0 || a >= 224; }
-  return /^fe80:|^ff/i.test(ip) || ip === '::';
+// Never reachable as MCP servers: cloud instance-metadata services (credential theft via SSRF), link-local,
+// unspecified, multicast and reserved ranges. Private networks and loopback stay allowed (internal MCP servers).
+const BLOCKED = new net.BlockList();
+for (const [a, p] of [['0.0.0.0', 8], ['169.254.0.0', 16], ['224.0.0.0', 3], ['100.100.100.200', 32], ['168.63.129.16', 32], ['192.0.0.192', 32]]) BLOCKED.addSubnet(a, p, 'ipv4');
+for (const [a, p] of [['::', 128], ['fe80::', 10], ['ff00::', 8], ['fd00:ec2::254', 128], ['64:ff9b::', 96]]) BLOCKED.addSubnet(a, p, 'ipv6');
+export function isBlockedIp(ip) {
+  let a = String(ip || '').replace(/^\[|\]$/g, '').replace(/%.*$/, '');
+  // IPv4-mapped / -compatible IPv6 (::ffff:169.254.169.254, ::ffff:a9fe:a9fe) is checked as the IPv4 it reaches.
+  const m = /^(?:0{0,4}:){0,5}(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/i.exec(a) || null;
+  if (m && net.isIPv4(m[1])) a = m[1];
+  else { const h = /^(?:0{0,4}:){0,5}ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(a); if (h) { const n = (parseInt(h[1], 16) << 16 >>> 0) + parseInt(h[2], 16); a = [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.'); } }
+  const type = net.isIPv4(a) ? 'ipv4' : net.isIPv6(a) ? 'ipv6' : null;
+  return !type || BLOCKED.check(a, type);
 }
 export async function assertSafeUrl(raw) {
   let u; try { u = new URL(raw); } catch { throw Object.assign(new Error('Invalid URL'), { status: 400 }); }
   if (!['http:', 'https:'].includes(u.protocol)) throw Object.assign(new Error('Only http(s) MCP servers are allowed'), { status: 400 });
   const policy = setting('policy', {});
   if (u.protocol === 'http:' && policy.mcpRequireHttps) throw Object.assign(new Error('Policy requires https for MCP servers'), { status: 400 });
-  const addrs = net.isIP(u.hostname) ? [{ address: u.hostname }] : await dns.lookup(u.hostname, { all: true }).catch(() => []);
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => []);
   if (!addrs.length) throw Object.assign(new Error('MCP host does not resolve'), { status: 400 });
   for (const a of addrs) if (isBlockedIp(a.address)) throw Object.assign(new Error('Blocked address (cloud metadata / link-local)'), { status: 400 });
   return u;

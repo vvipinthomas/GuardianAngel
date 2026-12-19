@@ -58,7 +58,7 @@ export function openDb(dataDir) {
   // constants from this file, never user input.
   const addCols = (table, defs) => {
     const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
-    for (const [col, def] of Object.entries(defs)) if (!have.has(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    for (const [col, def] of Object.entries(defs)) if (!have.has(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`); // nosemgrep: ga-js-child-process-exec — SQLite exec of constant DDL, not child_process
   };
   db.exec(`
   CREATE TABLE IF NOT EXISTS sso_providers(id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, issuer TEXT NOT NULL, tenant TEXT DEFAULT '',
@@ -73,6 +73,7 @@ export function openDb(dataDir) {
   `);
   addCols('sessions', { idp_mfa: 'INTEGER DEFAULT 0', via: "TEXT DEFAULT 'password'" });
   addCols('users', { status: "TEXT DEFAULT 'active'", sso_provider: 'TEXT', sso_sub: 'TEXT', name: "TEXT DEFAULT ''" });
+  addCols('users', { totp_last: 'INTEGER DEFAULT 0' });
   addCols('users', { disabled: 'INTEGER DEFAULT 0', team_id: 'TEXT', budget: 'REAL DEFAULT 0', spent: 'REAL DEFAULT 0', budget_period: "TEXT DEFAULT ''", period_start: 'INTEGER DEFAULT 0', models: "TEXT DEFAULT '[]'" });
   addCols('vkeys', { team_id: 'TEXT', budget_period: "TEXT DEFAULT ''", period_start: 'INTEGER DEFAULT 0', guardrails: "TEXT DEFAULT '[]'" });
   addCols('spend', { user_email: 'TEXT', team_id: 'TEXT', guardrails: 'TEXT' });

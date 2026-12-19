@@ -3,9 +3,10 @@
 // No default admin credentials exist: the first admin is created by a one-time
 // bootstrap token printed to the server log (fixes the "default master key" class).
 import { get, all, run, id, now, audit, setting, setSetting, tx } from './db.js';
-import { hashPassword, checkPassword, randomToken, sha256, seal, open, newTotpSecret, checkTotp, hashKey } from './crypto.js';
+import { hashPassword, checkPassword, randomToken, sha256, seal, open, newTotpSecret, totpStep, hashKey } from './crypto.js';
 import { security } from './security.js';
 import { budgetFields } from './gateway/budgets.js';
+import { anonymiseUser } from './privacy.js';
 
 export const ROLES = {
   admin: ['*'],
@@ -109,7 +110,7 @@ export function changeOwnPassword(s, current, password) {
 
 export function resetUserMfa(actor, uid) {
   const u = get('SELECT * FROM users WHERE id=?', uid); if (!u) throw httpErr(404, 'User not found');
-  tx(() => { run('UPDATE users SET totp_on=0, totp_sealed=NULL WHERE id=?', uid); run('DELETE FROM sessions WHERE user_id=?', uid); });
+  tx(() => { run('UPDATE users SET totp_on=0, totp_sealed=NULL, totp_last=0 WHERE id=?', uid); run('DELETE FROM sessions WHERE user_id=?', uid); });
   audit(actor, 'user.mfa_reset', u.email);
 }
 
@@ -126,8 +127,9 @@ export function deleteUser(actor, actorId, uid) {
   if (u.role === 'admin' && !u.disabled && activeAdmins() <= 1) throw httpErr(400, 'This is the last active admin');
   let revoked = 0;
   tx(() => { revoked = run('UPDATE vkeys SET revoked=1 WHERE owner=? AND revoked=0', u.email).changes; run('DELETE FROM users WHERE id=?', uid); });
-  audit(actor, 'user.delete', u.email, { keysRevoked: revoked });
-  return { keysRevoked: revoked };
+  const anon = anonymiseUser(u.email); // erasure: usage records keep totals under a pseudonym
+  audit(actor, 'user.delete', u.email, { keysRevoked: revoked, pseudonym: anon.pseudonym });
+  return { keysRevoked: revoked, pseudonym: anon.pseudonym };
 }
 
 function validatePassword(p) {
@@ -187,20 +189,26 @@ export function sessionFrom(req) {
 export const needsMfaEnrollment = (s) => !s.totp_on && !s.idp_mfa && mfaRequiredFor(s);
 export function logout(s) { if (s) run('DELETE FROM sessions WHERE id=?', s.id); }
 
+/** Accept a TOTP code once: a code (or an older one) that was already used cannot be replayed. */
+function useTotp(u, code, status, msg) {
+  const step = u.totp_sealed ? totpStep(open(u.totp_sealed, 'totp:' + u.id), code) : -1;
+  if (step < 0 || step <= (u.totp_last || 0)) throw httpErr(status, msg);
+  run('UPDATE users SET totp_last=? WHERE id=?', step, u.id);
+}
 export function mfaVerify(s, code) {
   const u = get('SELECT * FROM users WHERE id=?', s.user_id);
-  if (!u.totp_sealed || !checkTotp(open(u.totp_sealed, 'totp:' + u.id), code)) throw httpErr(401, 'Invalid code');
+  useTotp(u, code, 401, 'Invalid code');
   run('UPDATE sessions SET mfa_ok=1 WHERE id=?', s.id);
   audit(u.email, 'auth.mfa_ok', u.id);
 }
 export function mfaEnrollStart(s) {
   const secret = newTotpSecret();
-  run('UPDATE users SET totp_sealed=? WHERE id=?', seal(secret, 'totp:' + s.user_id), s.user_id);
+  run('UPDATE users SET totp_sealed=?, totp_last=0 WHERE id=?', seal(secret, 'totp:' + s.user_id), s.user_id);
   return { secret, otpauth: `otpauth://totp/GuardianAngel:${encodeURIComponent(s.email)}?secret=${secret}&issuer=GuardianAngel` };
 }
 export function mfaEnrollConfirm(s, code) {
   const u = get('SELECT * FROM users WHERE id=?', s.user_id);
-  if (!u.totp_sealed || !checkTotp(open(u.totp_sealed, 'totp:' + u.id), code)) throw httpErr(400, 'Code did not match');
+  useTotp(u, code, 400, 'Code did not match');
   run('UPDATE users SET totp_on=1 WHERE id=?', u.id);
   run('UPDATE sessions SET mfa_ok=1 WHERE id=?', s.id);
   audit(u.email, 'auth.mfa_enrolled', u.id);

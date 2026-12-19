@@ -102,13 +102,27 @@ GuardianAngel is built against all three, in one container you control.
 
 ## Quick start
 
-You need **Git** and **Docker**. No secret to create.
+You need **Git** and **Docker**. The only secret to create is a random token shared by the server and its isolated test runner.
+
+**Linux / macOS / Git Bash**
 
 ```bash
 git clone https://github.com/vvipinthomas/GuardianAngel.git
 cd GuardianAngel
+echo "GA_RUNNER_TOKEN=$(openssl rand -hex 32)" > .env                # shared secret for the isolated test runner
 docker compose up -d --build
-docker compose logs guardianangel | grep -A2 "bootstrap token"     # PowerShell: | Select-String "bootstrap token" -Context 0,2
+docker compose logs guardianangel | grep -A2 "bootstrap token"
+```
+
+**Windows PowerShell** (no OpenSSL needed; writes the file as ASCII, which Docker Compose requires)
+
+```powershell
+git clone https://github.com/vvipinthomas/GuardianAngel.git
+cd GuardianAngel
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+"GA_RUNNER_TOKEN=" + (($b | ForEach-Object { $_.ToString('x2') }) -join '') | Set-Content -Encoding ascii .env
+docker compose up -d --build
+docker compose logs guardianangel | Select-String "bootstrap token" -Context 0,2
 ```
 
 Open **http://localhost:4000/app/**, paste the one-time token, create the admin and scan the MFA QR code. Then:
@@ -189,10 +203,13 @@ docker run --rm -v "$PWD:/app" -v /app/node_modules -w /app --entrypoint node gu
 
 ## Honest limits
 
+- Multi-tenancy uses the silo model: one instance per organisation (see [docs/multi-tenancy.md](docs/multi-tenancy.md)). It isolates tenants strongly, but each tenant costs one container, and there is no cross-tenant reporting.
 - OpenAI-compatible API with ~20 built-in provider types plus any OpenAI-compatible endpoint.
 - One instance per database (SQLite on a block disk); no horizontal scaling yet.
 - SSO is OpenID Connect; SAML-only identity providers need an OIDC bridge.
 - Automatic manifest edits: npm, PyPI requirements, Maven, Gradle, NuGet. AI patches are limited to one file and 80 lines and must pass verification.
+- Repository tests run in the isolated runner container (Compose and Kubernetes). Cloudflare Containers run a single container, so there the crew does not execute repository code: fixes are verified by feature inventory and flagged for review.
+- PII detection is pattern-based: it finds identifiers (SIN, health card, passport, card numbers, emails…), not names or street addresses. For Canadian deployments see [docs/privacy-canada.md](docs/privacy-canada.md).
 - No tool can promise "all vulnerabilities fixed". GuardianAngel promises that nothing it ships broke the behaviour it could observe, and shows you the evidence.
 
 ## Roadmap
