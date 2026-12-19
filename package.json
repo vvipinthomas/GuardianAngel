@@ -49,6 +49,6 @@
     "@noble/post-quantum": "^0.8.0"
   },
   "devDependencies": {
-    "wrangler": "^4.172.1"
+    "wrangler": "^4.173.1"
   }
 }
