@@ -1,5 +1,5 @@
 # GuardianAngel with Docker Compose.
-#   echo "GA_RUNNER_TOKEN=$(openssl rand -hex 32)" > .env      # once
+#   create .env with GA_RUNNER_TOKEN once (README → Quick start, commands for Linux/macOS and Windows)
 #   docker compose up -d --build
 #
 # Two containers from the same image:
@@ -14,7 +14,7 @@ services:
     environment:
       GA_PUBLIC_URL: ${GA_PUBLIC_URL:-http://localhost:4000}
       GA_ALLOWED_HOSTS: ${GA_ALLOWED_HOSTS:-localhost:4000,127.0.0.1:4000}
-      GA_TRUST_PROXY: ${GA_TRUST_PROXY:-0}  # 1 only behind your TLS proxy (real client IPs for allow-lists and rate limits)
+      GA_TRUST_PROXY: ${GA_TRUST_PROXY:-0}  # 1 behind your own TLS proxy; cloudflare behind Cloudflare Tunnel/proxy (real client IPs for allow-lists and rate limits)
       GA_KEYRING_DIR: /keyring             # auto-unlock key lives here — a different volume from the data
       GA_WORK_DIR: /work
       GA_RUNNER_URL: http://runner:4100

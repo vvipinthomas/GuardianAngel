@@ -28,11 +28,11 @@
 <div class="wrap gbody">
 <nav class="toc" aria-label="Guide contents">
   <b>Get started</b>
-  <a href="#overview">Overview</a><a href="#install">Install from GitHub</a><a href="#docker">Deploy with Docker</a><a href="#cloud">AWS, Azure &amp; Google Cloud</a><a href="#kubernetes">Kubernetes</a><a href="#cloudflare">Deploy on Cloudflare</a><a href="#first-run">First sign-in</a>
+  <a href="#overview">Overview</a><a href="#install">Install from GitHub</a><a href="#docker">Deploy with Docker</a><a href="#cloud">AWS, Azure &amp; Google Cloud</a><a href="#kubernetes">Kubernetes</a><a href="#tunnel">Public address (Cloudflare Tunnel)</a><a href="#cloudflare">Deploy on Cloudflare</a><a href="#tenants">Multi-tenancy</a><a href="#first-run">First sign-in</a>
   <b>Keys &amp; access</b>
   <a href="#keystore">Encryption &amp; key slots</a><a href="#sso">Single sign-on</a><a href="#register">Self-registration &amp; email</a><a href="#roles">Users, roles &amp; teams</a><a href="#security-policy">Security policy</a>
   <b>AI gateway</b>
-  <a href="#models">Connect AI models</a><a href="#keys">Keys &amp; the gateway</a><a href="#budgets">Budgets</a><a href="#portal">My usage &amp; budget requests</a><a href="#privacy">Privacy guardrails</a><a href="#guardrails">Custom guardrails</a><a href="#mcp">MCP tools</a><a href="#agents">Agents &amp; skills</a>
+  <a href="#models">Connect AI models</a><a href="#keys">Keys &amp; the gateway</a><a href="#budgets">Budgets</a><a href="#portal">My usage &amp; budget requests</a><a href="#privacy">Privacy guardrails</a><a href="#canada">Canadian privacy</a><a href="#guardrails">Custom guardrails</a><a href="#mcp">MCP tools</a><a href="#agents">Agents &amp; skills</a>
   <b>Security crew</b>
   <a href="#protect">Protect repositories</a><a href="#results">Read a crew run</a><a href="#legacy">Legacy apps</a><a href="#webhooks">Webhooks</a><a href="#policy">Policy settings</a>
   <b>Operate</b>
@@ -55,20 +55,30 @@
 <section id="install">
   <h2>Install from GitHub</h2>
   <p>The source lives at <a href="https://github.com/vvipinthomas/GuardianAngel">github.com/vvipinthomas/GuardianAngel</a>. You need <strong>Git</strong> and <strong>Docker</strong> (Docker Desktop on Windows or macOS, Docker Engine with the Compose plugin on Linux).</p>
-<pre><code>git clone https://github.com/vvipinthomas/GuardianAngel.git
+<p>Create one random token, shared by the server and its isolated test runner, then start:</p>
+<pre><code># macOS / Linux / Git Bash
+git clone https://github.com/vvipinthomas/GuardianAngel.git
 cd GuardianAngel
+echo "GA_RUNNER_TOKEN=$(openssl rand -hex 32)" &gt; .env
+docker compose up -d --build</code></pre>
+<pre><code># Windows PowerShell (no OpenSSL needed; Docker Compose needs the file in ASCII)
+git clone https://github.com/vvipinthomas/GuardianAngel.git
+cd GuardianAngel
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+"GA_RUNNER_TOKEN=" + (($b | ForEach-Object { $_.ToString('x2') }) -join '') | Set-Content -Encoding ascii .env
 docker compose up -d --build</code></pre>
   <p>Then get the one-time bootstrap token from the log and open <code>http://localhost:4000/app/</code>:</p>
 <pre><code># macOS / Linux
 docker compose logs guardianangel | grep -A2 "bootstrap token"
 # Windows PowerShell
 docker compose logs guardianangel | Select-String "bootstrap token" -Context 0,2</code></pre>
-  <div class="note"><p><strong>There is no secret to create.</strong> On first start GuardianAngel generates its post-quantum keys and an auto-unlock key on the separate <code>ga-keyring</code> volume. Afterwards, create a recovery kit under <strong>Trust → Encryption</strong> (see <a href="#keystore">key slots</a>).</p></div>
+  <div class="note"><p><strong>No other secret to create.</strong> <code>GA_RUNNER_TOKEN</code> only authenticates the server to its runner. On first start GuardianAngel generates its post-quantum keys and an auto-unlock key on the separate <code>ga-keyring</code> volume. Afterwards, create a recovery kit under <strong>Trust → Encryption</strong> (see <a href="#keystore">key slots</a>).</p></div>
   <h3>Without Docker (development)</h3>
 <pre><code># Node.js 22.13 or newer
 npm ci
 npm start          # data in ./data, auto-unlock key in ./keyring
-npm test           # end-to-end suite (needs git; scanners are optional)</code></pre>
+npm test           # end-to-end and tenant-isolation suites (needs git; scanners are optional)</code></pre>
+  <p>Outside Docker there is no isolated runner, so the crew does <strong>not</strong> run a repository's install or test commands (fixes are verified by feature inventory and flagged for review). To run them anyway on a development machine, start <code>node src/harness/runner.js</code> as a separate, unprivileged user and set <code>GA_RUNNER_URL</code> and <code>GA_RUNNER_TOKEN</code>, or opt in with <code>GA_ALLOW_LOCAL_EXEC=1</code> for code you trust.</p>
   <p>The scanners (Semgrep, Trivy, Gitleaks, OSV-Scanner) are bundled in the Docker image. Running outside Docker, the crew uses its built-in engines plus whichever scanners are on your <code>PATH</code>.</p>
   <h3>Verify what you run</h3>
   <ul>
@@ -82,8 +92,9 @@ npm test           # end-to-end suite (needs git; scanners are optional)</code><
   <p>Use this for a single server, on-prem legacy code, air-gapped networks, or storage on your own disk.</p>
 <pre><code>docker compose up -d --build</code></pre>
   <ul>
+    <li>Two containers from one image: <strong>guardianangel</strong> (the server, which owns the keys and database) and <strong>runner</strong>, which runs repositories' install, build and test commands as a different user, with no access to the keys, the database or any GuardianAngel secret. They share only the <code>ga-work</code> volume.</li>
     <li>Two volumes: <code>ga-data</code> (database and sealed keystore) and <code>ga-keyring</code> (the auto-unlock key). Keep them on different disks or back them up separately; a copy of <code>ga-data</code> alone cannot be opened.</li>
-    <li>The port is bound to <code>127.0.0.1:4000</code>. For remote access put TLS in front: <code>deploy/docker-compose.tls.yml</code> adds Caddy with automatic Let's Encrypt certificates. Then set <code>GA_PUBLIC_URL</code> and <code>GA_ALLOWED_HOSTS</code>.</li>
+    <li>The port is bound to <code>127.0.0.1:4000</code>. For remote access put TLS in front: <code>deploy/docker-compose.tls.yml</code> adds Caddy with automatic Let's Encrypt certificates. Then set <code>GA_PUBLIC_URL</code> and <code>GA_ALLOWED_HOSTS</code>. No open ports or certificates? Use a <a href="#tunnel">Cloudflare Tunnel</a>.</li>
     <li>The container runs as a non-root user with a read-only filesystem, all Linux capabilities dropped and <code>no-new-privileges</code>.</li>
     <li>To scan folders on the host, uncomment the <code>/repos</code> volume and add them as local repositories.</li>
     <li>The image includes Node.js. For Java, .NET, Go or Python test suites, extend it: <code>FROM guardianangel:latest</code> then <code>RUN apt-get install -y maven openjdk-17-jdk</code>.</li>
@@ -114,7 +125,9 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.tls.yml up -d --bu
   <h2>Kubernetes (EKS, AKS, GKE)</h2>
   <p><code>deploy/kubernetes/guardianangel.yaml</code> is a hardened single-replica StatefulSet: non-root, read-only root filesystem, no privilege escalation, seccomp <code>RuntimeDefault</code>, a <code>ReadWriteOnce</code> volume and a NetworkPolicy. Build and push the image to your registry, set it in the manifest, then:</p>
 <pre><code>kubectl create namespace guardianangel
-kubectl apply -n guardianangel -f deploy/kubernetes/guardianangel.yaml</code></pre>
+kubectl -n guardianangel create secret generic guardianangel-runner --from-literal=token=$(openssl rand -hex 32)
+kubectl apply -f deploy/kubernetes/guardianangel.yaml</code></pre>
+  <p>The pod has two containers: the server and the isolated <strong>runner</strong> sidecar, which mounts only the work volume and is excluded from the cloud identity webhooks, so repository code never receives cloud credentials.</p>
   <p>Bind the service account to your cloud identity (EKS IRSA or Pod Identity, AKS Workload Identity, GKE Workload Identity) and add a KMS slot. GuardianAngel reads the standard environment variables those integrations inject. Run exactly one replica: the database is local to the pod.</p>
 </section>
 
@@ -138,6 +151,33 @@ npm ci</code></pre></li>
   </ol>
   <h3>How state survives restarts</h3>
   <p>Every five minutes, if anything changed, the Durable Object copies a consistent snapshot of the database and the sealed keystore to R2, plus one copy per day for 30 days. A fresh container restores that backup before serving any request. In the worst case you lose up to five minutes of changes.</p>
+  <div class="note"><p>Cloudflare runs one container per instance, so there is no isolated runner: the crew never executes repository code there. Fixes are verified by feature inventory and flagged for review. Use Docker or Kubernetes when you need test-verified fixes.</p></div>
+</section>
+
+<section id="tunnel">
+  <h2>Public address with Cloudflare Tunnel</h2>
+  <p>Run the full stack (including the isolated runner) on your own machine or VM and publish it at <code>https://ga.example.com</code>. It works on any Cloudflare plan, opens no inbound ports and needs no certificates; the server keeps listening on <code>127.0.0.1</code>.</p>
+<pre><code>cloudflared tunnel login
+cloudflared tunnel create guardianangel
+cloudflared tunnel route dns guardianangel ga.example.com
+# put credentials.json + config.yml in a private folder outside the repository, then in .env:
+GA_PUBLIC_URL=https://ga.example.com
+GA_ALLOWED_HOSTS=ga.example.com,localhost:4000,127.0.0.1:4000
+GA_TRUST_PROXY=cloudflare
+GA_TUNNEL_DIR=/path/to/that/folder
+docker compose -f docker-compose.yml -f deploy/docker-compose.tunnel.yml up -d --build</code></pre>
+  <p>Use <code>GA_TRUST_PROXY=cloudflare</code>, not <code>1</code>: Cloudflare appends to a client-sent <code>X-Forwarded-For</code>, so GuardianAngel reads <code>CF-Connecting-IP</code> instead. Plain-HTTP requests are redirected to HTTPS. Claim the admin with the bootstrap token as soon as it is online. The full guide, including <code>config.yml</code> and hardening with Cloudflare Access, is <code>docs/self-host-tunnel.md</code>.</p>
+</section>
+
+<section id="tenants">
+  <h2>Multi-tenancy</h2>
+  <p>GuardianAngel serves several organisations with the <strong>silo model</strong>: each one gets its own instance, database, encryption keys, bootstrap token and backups. Nothing is shared between tenants, so a problem in one cannot reach another's data.</p>
+  <ul>
+    <li><strong>Cloudflare:</strong> set <code>GA_TENANT_DOMAIN</code> (for example <code>ga.example.com</code>) and the <code>GA_PLATFORM_TOKEN</code> secret, and route <code>*.ga.example.com</code> to the Worker. Each organisation is served at <code>https://&lt;slug&gt;.ga.example.com</code>. Its keys are derived from <code>GA_MASTER_SECRET</code>, which never enters a container.</li>
+    <li><strong>Operator API</strong> at <code>https://ga.example.com/platform/api</code>: create an organisation (the reply holds its bootstrap token), suspend, resume, or delete it permanently with all its backups. Every action is recorded in a hash-chained log. Put Cloudflare Access in front for a second factor.</li>
+    <li><strong>Docker / Kubernetes:</strong> one Compose project (<code>docker compose -p ga-acme</code>) or one namespace per organisation.</li>
+  </ul>
+  <p>Step-by-step: <code>docs/multi-tenancy.md</code>.</p>
 </section>
 
 <section id="first-run">
@@ -223,18 +263,27 @@ docker compose start</code></pre>
     <tr><td>Developer key budget cap</td><td>$50</td></tr>
     <tr><td>Gateway IP allow-list (<code>/v1</code>, <code>/mcp</code>)</td><td>any</td></tr>
     <tr><td>Maximum prompt size</td><td>no limit</td></tr>
+    <tr><td>Always protect personal information</td><td>on: PII is pseudonymised for every key, even keys on the Observe profile</td></tr>
+    <tr><td>Data retention</td><td>365 days (0 = keep; 30–3650): usage records, finished agent runs, job logs and decided budget requests are purged after this</td></tr>
   </tbody></table></div>
-  <p>Behind Docker port mapping or a reverse proxy, set <code>GA_TRUST_PROXY=1</code> so the allow-list sees real client addresses, and test it from a client before relying on it.</p>
+  <p>Behind a reverse proxy that replaces <code>X-Forwarded-For</code> (Caddy, nginx), set <code>GA_TRUST_PROXY=1</code>; behind Cloudflare (Tunnel or proxied DNS), set <code>GA_TRUST_PROXY=cloudflare</code>. The allow-list and rate limits then see real client addresses. Test it from a client before relying on it.</p>
 </section>
 
 <section id="models">
   <h2>Connect AI models</h2>
   <h3>1. Add a provider</h3>
   <p><strong>Gateway → Providers → Add provider.</strong> Pick the type: OpenAI, Anthropic, Google Gemini, Azure OpenAI, AWS Bedrock, Groq, Mistral, DeepSeek, xAI, Together, Fireworks, OpenRouter, Cerebras, Perplexity, Ollama, LM Studio, vLLM or "Any OpenAI-compatible". Paste the API key. It is sealed and never shown again.</p>
+  <p>The <strong>Connection &amp; models</strong> panel tests the address and lists the provider's models. It runs by itself for local servers, when you edit a provider, and when you change the address or key; <strong>Test connection</strong> runs it again.</p>
+  <ul>
+    <li><strong>Load</strong> (LM Studio, Ollama) puts a model in memory now, so the first real request isn't slowed down or timed out by a cold load.</li>
+    <li><strong>Test</strong> sends a short prompt through the same path the gateway uses and shows the reply and the time it took.</li>
+    <li>Tick models and <strong>Save</strong>: each ticked model becomes a gateway route named after the model. Rename or group them under Routes.</li>
+    <li>If it can't connect, the panel lists every address it tried and why each failed, in plain words.</li>
+  </ul>
   <ul>
     <li><strong>Azure:</strong> set the base URL to your resource and the API version; the "upstream model" is your deployment name.</li>
     <li><strong>Bedrock:</strong> enter the key as <code>ACCESS_KEY:SECRET_KEY</code>, with <code>:SESSION_TOKEN</code> if needed.</li>
-    <li><strong>Local models:</strong> Ollama and LM Studio default to <code>host.docker.internal</code>.</li>
+    <li><strong>Local models:</strong> start the server first (LM Studio → Developer → Start server, port 1234; or <code>ollama serve</code>, port 11434). Inside Docker, <code>localhost</code> is the GuardianAngel container, so the address is <code>http://host.docker.internal:1234/v1</code> or <code>:11434/v1</code>. If you type <code>localhost</code> or leave out <code>/v1</code>, the console finds and saves the address that works. On Linux, also let the server listen beyond localhost (Ollama: <code>OLLAMA_HOST=0.0.0.0</code>; LM Studio: "Serve on Local Network").</li>
     <li>Tick <strong>Contracted zero data retention</strong> only if your contract says so, and set the data region (for example <code>ca</code>, <code>us</code>, <code>eu</code>).</li>
   </ul>
   <h3>2. Add routes</h3>
@@ -290,7 +339,18 @@ r = client.chat.completions.create(model="smart", messages=[{"role": "user", "co
     <tr><td>Balanced</td><td>Replaced with placeholders, restored</td><td>Redacted</td><td>Flagged</td></tr>
     <tr><td>Observe</td><td>Logged only</td><td>Redacted</td><td>Flagged</td></tr>
   </tbody></table></div>
-  <p>Personal data detected: email addresses, phone numbers, card numbers (Luhn-checked), Canadian SINs, US SSNs, IBANs and IP addresses. Credentials detected: AWS, GitHub, GitLab, OpenAI, Anthropic, Slack and GuardianAngel keys, private keys and JWTs. For stricter routing, turn on "Requests containing PII may only go to zero-retention or local models" under <strong>Trust → Policy</strong>.</p>
+  <p>Personal data detected: email addresses, phone numbers, card numbers (Luhn-checked), Canadian SINs, provincial health numbers, passport and driver's licence numbers, bank accounts, dates of birth and postal codes (see <a href="#canada">Canadian privacy</a>), US SSNs, IBANs and IP addresses. Chat messages, tool-call arguments and embedding inputs are all checked. Credentials detected: AWS, GitHub, GitLab, OpenAI, Anthropic, Slack and GuardianAngel keys, private keys and JWTs. For stricter routing, turn on "Requests containing PII may only go to zero-retention or local models" under <strong>Trust → Policy</strong>.</p>
+</section>
+
+<section id="canada">
+  <h2>Canadian privacy (PIPEDA, Quebec Law 25, PHIPA)</h2>
+  <ul>
+    <li><strong>Identifiers:</strong> SIN (checksum-validated), Ontario, Quebec and BC health numbers, passport, driver's licence, bank account, date of birth and postal code, with English and French labels ("NAS", "numéro d'assurance maladie", "date de naissance"…). They are replaced before the prompt leaves and restored in the reply.</li>
+    <li><strong>Residency:</strong> set <strong>Allowed data regions</strong> to <code>canada</code> under Trust → Policy. Only providers tagged with a Canadian region are used, and a provider with no region is never used (fail closed).</li>
+    <li><strong>Individual rights:</strong> everyone can download their personal data under <strong>My usage → Download my data</strong>; admins can export any user's. Deleting a user replaces their email with a pseudonym in usage records.</li>
+    <li><strong>Retention:</strong> old records are purged automatically (see <a href="#security-policy">Security policy</a>); admins can also run the purge on demand.</li>
+  </ul>
+  <p>Detection is pattern-based: it finds identifiers, not names or street addresses. The operator and privacy-officer guide is <code>docs/privacy-canada.md</code>.</p>
 </section>
 
 <section id="guardrails">
@@ -360,9 +420,10 @@ r = client.chat.completions.create(model="smart", messages=[{"role": "user", "co
     <tr><td>Default agent model alias</td><td>empty</td><td>Turns on AI code patches, triage briefs and custom agents</td></tr>
     <tr><td>Routing</td><td>Ordered</td><td>Ordered with fallback, or cheapest first</td></tr>
     <tr><td>PII only to zero-retention or local</td><td>off</td><td>Filters deployments for requests that contained personal data</td></tr>
-    <tr><td>Allowed data regions</td><td>any</td><td>Only providers tagged with these regions</td></tr>
+    <tr><td>Allowed data regions</td><td>any</td><td>Only providers tagged with these regions; <code>canada</code> means every Canadian cloud region; untagged providers are never used</td></tr>
     <tr><td>Parallel remediation jobs</td><td>2</td><td>Repositories processed at once</td></tr>
     <tr><td>Minimum risk to auto-fix</td><td>10</td><td>Findings below this score are reported, not fixed</td></tr>
+    <tr><td>Model request timeout</td><td>120 s</td><td>How long the gateway waits for a model before trying the next route (10–1800 s)</td></tr>
     <tr><td>Open PRs/MRs automatically</td><td>on</td><td>Off produces patches only</td></tr>
     <tr><td>Auto-approve clean MCP tools</td><td>off</td><td>Skips manual approval for tools with no warnings</td></tr>
     <tr><td>Require HTTPS for MCP</td><td>off</td><td>Refuses plain-HTTP MCP servers</td></tr>
@@ -374,7 +435,8 @@ r = client.chat.completions.create(model="smart", messages=[{"role": "user", "co
   <ul>
     <li><strong>Trust → Audit log</strong> lists every sign-in, SSO event, setting change, key, budget decision, guardrail change, key-slot change, tool approval, agent run and job.</li>
     <li>Each entry is chained to the previous one with SHA-256 and signed with ML-DSA-65 (FIPS 204). The <strong>Audit chain</strong> panel re-verifies the whole chain.</li>
-    <li>Secrets at rest use ML-KEM-768 (FIPS 203) combined with X25519, HKDF-SHA-256 and AES-256-GCM.</li>
+    <li>Secrets at rest use ML-KEM-768 (FIPS 203) combined with X25519, HKDF-SHA-256 and AES-256-GCM. Agent run inputs, outputs and steps are sealed the same way.</li>
+    <li>The full <strong>ML-DSA-65 public key</strong> is on the Trust page (and in every signed report), with a <strong>Copy</strong> button, so anyone can verify the log and reports independently.</li>
   </ul>
 </section>
 
@@ -382,7 +444,7 @@ r = client.chat.completions.create(model="smart", messages=[{"role": "user", "co
   <h2>Backups and restore</h2>
   <ul>
     <li><strong>Any install:</strong> <strong>Trust → Download backup</strong> (admins). It holds the sealed keystore and a consistent database copy, but deliberately not the auto-unlock key.</li>
-    <li><strong>Cloudflare:</strong> automatic to R2 every five minutes, plus daily copies for 30 days.</li>
+    <li><strong>Cloudflare:</strong> automatic to R2 every five minutes, plus daily copies for 30 days. In multi-tenant mode each organisation's backups live under their own prefix (<code>tenants/&lt;slug&gt;/</code>).</li>
   </ul>
 <pre><code>docker compose stop
 node scripts/restore.mjs guardianangel-backup-2026-12-09.json ./restore-data
@@ -396,7 +458,7 @@ docker compose start      # unlock with the recovery code if no other slot works
 <pre><code>git fetch --tags
 git checkout v1.1.1          # the release you want
 docker compose up -d --build</code></pre>
-  <p>Database changes are additive and applied at start-up. Download a backup first. Read the release notes on GitHub for anything that needs your attention.</p>
+  <p>Database changes are additive and applied at start-up. Download a backup first. Upgrading from 1.1.1 or earlier: add <code>GA_RUNNER_TOKEN</code> to <code>.env</code> (see <a href="#install">Install</a>) or the Kubernetes <code>guardianangel-runner</code> secret before starting. Read the release notes on GitHub for anything that needs your attention.</p>
 </section>
 
 <section id="troubleshoot">
@@ -409,7 +471,11 @@ docker compose up -d --build</code></pre>
     <tr><td>No verification or reset emails</td><td>Use <strong>Send test</strong> under Access → Sign-in; failures are written to the audit log as <code>mail.failed</code>.</td></tr>
     <tr><td>402 for a user who still has budget</td><td>Their team or key budget is used up; the error names which.</td></tr>
     <tr><td>Scan finds no dependency advisories</td><td>The container needs to reach <code>api.osv.dev</code>, or set <code>GA_OSV_URL</code> to your mirror.</td></tr>
-    <tr><td>Baseline shows 0 tests</td><td>Set the real install and test commands under <strong>⋯</strong>.</td></tr>
+    <tr><td>Baseline shows 0 tests</td><td>Set the real install and test commands under <strong>⋯</strong> (admins only).</td></tr>
+    <tr><td>Baseline skipped: "no isolated runner"</td><td>GuardianAngel is running without the runner container (Cloudflare, or <code>npm start</code>). Use Docker Compose or Kubernetes to run repository tests.</td></tr>
+    <tr><td><code>docker compose</code>: "set GA_RUNNER_TOKEN in .env"</td><td>Create <code>.env</code> as shown under <a href="#install">Install</a>. On Windows, <code>openssl</code> is usually missing: use the PowerShell commands.</td></tr>
+    <tr><td>Model provider: "Could not connect"</td><td>Read the reason under each address. "Nothing listens on localhost inside the container": use <code>host.docker.internal</code>. "Not reachable on this computer": start LM Studio's server or Ollama. 401/403: check the API key.</td></tr>
+    <tr><td>First request to a local model is slow or times out</td><td>The model is loading. Press <strong>Load</strong> on the provider first, or raise <strong>Model request timeout</strong> under Trust → Policy.</td></tr>
   </tbody></table></div>
 </section>
 
@@ -420,7 +486,9 @@ docker compose up -d --build</code></pre>
     <li>SSO is OpenID Connect; SAML-only providers need an OIDC bridge (most, including Entra, Okta and Google, speak OIDC).</li>
     <li>One team per user. One running instance per database (no horizontal scaling yet).</li>
     <li>Automatic dependency edits: npm, PyPI requirements, Maven, Gradle, NuGet. AI patches touch one file and at most 80 lines.</li>
-    <li>A repository's own tests are code you choose to run. Run GuardianAngel where you're comfortable executing that code.</li>
+    <li>A repository's own tests are code you choose to run. They run only in the isolated runner (Docker Compose, Kubernetes); on Cloudflare and outside Docker they are not run at all unless you opt in.</li>
+    <li>Personal data detection is pattern-based: identifiers, not names or street addresses.</li>
+    <li>Multi-tenancy is one instance per organisation: strong isolation, one container each, no cross-tenant reporting.</li>
   </ul>
 </section>
 

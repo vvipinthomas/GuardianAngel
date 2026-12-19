@@ -74,7 +74,7 @@ The API locks out an IP address for 15 minutes after 10 failed attempts. Slugs a
 
 ## Docker Compose (self-hosted)
 
-Run one Compose **project** per tenant. Each project has its own containers, volumes (`ga-<slug>_ga-data`, …) and network.
+Run one Compose **project** per tenant. The commands below use `openssl` for random tokens. On Windows PowerShell, generate one with `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b | % { $_.ToString('x2') }) -join ''` instead, and write `.env` files with `Set-Content -Encoding ascii`. Each project has its own containers, volumes (`ga-<slug>_ga-data`, …) and network.
 
 ```sh
 mkdir -p tenants && umask 077

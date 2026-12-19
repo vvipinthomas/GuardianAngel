@@ -64,16 +64,22 @@ await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Network.enable'
 await cdp('Network.setCookie', { name: 'ga_sid', value: sid, url: BASE, httpOnly: true, sameSite: 'Strict' });
 
 const routes = ['overview', 'usage', 'protect', 'crew', 'gateway/providers', 'gateway/routes', 'gateway/keys', 'gateway/guardrails', 'gateway/playground', 'gateway/spend', 'access/users', 'access/teams', 'access/requests', 'access/sign-in', 'mcp', 'trust'];
-const dialogs = { 'gateway/keys': ['#add', '[data-ed]'], 'gateway/guardrails': ['#add', '[data-ed]'], 'access/users': ['#nu', '[data-ed]', '[data-pw]'], 'access/teams': ['#nt', '[data-ed]'], 'access/sign-in': ['#add-entra', '#add-oidc'], 'usage': ['#ask'], 'trust': ['[data-add="passphrase"]', '[data-add="aws-kms"]'], 'protect': [] };
+const dialogs = { 'gateway/providers': ['#add', '[data-ed]'], 'gateway/keys': ['#add', '[data-ed]'], 'gateway/guardrails': ['#add', '[data-ed]'], 'access/users': ['#nu', '[data-ed]', '[data-pw]'], 'access/teams': ['#nt', '[data-ed]'], 'access/sign-in': ['#add-entra', '#add-oidc'], 'usage': ['#ask'], 'trust': ['[data-add="passphrase"]', '[data-add="aws-kms"]'], 'protect': [] };
 let failed = 0;
+// Optional: UI_SHOTS=<folder> saves a 1280x900 screenshot of every page and dialog (layout review).
+const SHOTS = process.env.UI_SHOTS;
+const shot = async (name) => { if (!SHOTS) return; const { data } = (await cdp('Page.captureScreenshot', { format: 'png' })).result || {}; if (data) (await import('node:fs')).writeFileSync(`${SHOTS}/${name.replace(/[^\w-]+/g, '_')}.png`, Buffer.from(data, 'base64')); };
+if (SHOTS) await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 for (const r of routes) {
   const before = errors.length;
   await cdp('Page.navigate', { url: `${BASE}/app/#/${r}` }); await sleep(2200);
   const main = await evalJs(`(document.querySelector('#main')?.innerText || document.body.innerText || '').replace(/\\s+/g,' ').slice(0, 70)`);
   const banner = await evalJs(`document.querySelector('#main .banner.danger')?.innerText || ''`);
+  await shot(r);
   for (const sel of dialogs[r] || []) {
     const opened = await evalJs(`(() => { const b = document.querySelector('${sel}'); if (!b) return 'missing'; b.click(); return 'clicked'; })()`);
-    await sleep(500);
+    await sleep(r === 'gateway/providers' ? 2500 : 500); // provider dialogs probe the model server on open
+    await shot(`${r}-${sel}`);
     const dlg = await evalJs(`document.querySelector('#dlg')?.open ? document.querySelector('#dlg h2')?.innerText : ''`);
     await evalJs(`document.querySelector('#dlg')?.open && document.querySelector('#dlg').close()`);
     console.log(`     dialog ${sel.padEnd(24)} ${opened === 'missing' ? 'button not present' : dlg ? '→ "' + dlg + '"' : '→ (no dialog)'}`);

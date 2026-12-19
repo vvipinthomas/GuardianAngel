@@ -9,6 +9,7 @@ import * as KS from './keystore.js';
 import { seal, open, randomToken, hashKey, publicKeys, verify, sha256, safeEqual } from './crypto.js';
 import * as A from './auth.js';
 import { PRESETS } from './gateway/providers.js';
+import * as DISCOVER from './gateway/discover.js';
 import { complete, embed, listAliases } from './gateway/router.js';
 import { PROFILES, compileRule, keywordList, runRules, scrubText, RULE_KINDS, RULE_ACTIONS, RULE_STAGES } from './gateway/guardrails.js';
 import { BUDGET_PERIODS, budgetFields, roll } from './gateway/budgets.js';
@@ -31,6 +32,7 @@ const DATA = path.resolve(process.env.GA_DATA_DIR || path.join(ROOT, 'data'));
 const PORT = +(process.env.PORT || 4000);
 const HOST = process.env.GA_BIND || '0.0.0.0';
 const PUBLIC_URL = (process.env.GA_PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const PUBLIC_ORIGIN = new URL(PUBLIC_URL).origin;
 const ALLOWED_HOSTS = new Set((process.env.GA_ALLOWED_HOSTS || `localhost:${PORT},127.0.0.1:${PORT},${new URL(PUBLIC_URL).host}`).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 
 // Key material: no secret file is required. See src/keystore.js for the slot model.
@@ -87,7 +89,17 @@ function readBody(req, limit) {
   });
 }
 const json = (buf) => { if (!buf.length) return {}; try { return JSON.parse(buf); } catch { throw Object.assign(new Error('Invalid JSON'), { status: 400 }); } };
-const ipOf = (req) => (process.env.GA_TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress;
+// Client IP for allow-lists, rate limits and audit. Proxy headers are trusted only when the operator says so:
+//   GA_TRUST_PROXY=1           a reverse proxy that REPLACES X-Forwarded-For (Caddy, nginx with $remote_addr, the
+//                              GuardianAngel Cloudflare Worker): first entry.
+//   GA_TRUST_PROXY=cloudflare  Cloudflare Tunnel / proxied DNS: CF-Connecting-IP, which Cloudflare's edge always sets
+//                              itself. (Cloudflare APPENDS to a client-sent X-Forwarded-For, so its first entry is forgeable.)
+const ipOf = (req) => {
+  const mode = process.env.GA_TRUST_PROXY;
+  if (mode === 'cloudflare') return String(req.headers['cf-connecting-ip'] || '').trim() || req.socket.remoteAddress;
+  if (mode === '1') return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
+  return req.socket.remoteAddress;
+};
 const parse = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 const strArr = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map((s) => String(s).trim()).filter(Boolean);
@@ -219,6 +231,44 @@ R('POST', '/api/providers', ({ s, body }) => {
   if (body.api_key) run('UPDATE providers SET key_sealed=? WHERE id=?', seal(body.api_key, 'provider:' + pid), pid);
   audit(s.email, exists ? 'provider.update' : 'provider.create', body.name, { kind: body.kind, keyRotated: !!body.api_key });
   return { id: pid };
+}, { perm: 'gateway' });
+// Connection test, model discovery and loading. The key comes from the form, or the saved (sealed) key when editing.
+const provTarget = (body) => {
+  const saved = body.id ? get('SELECT * FROM providers WHERE id=?', body.id) : null;
+  if (body.id && !saved) throw A.httpErr(404, 'Provider not found');
+  const kind = body.kind || saved?.kind;
+  if (!PRESETS[kind]) throw A.httpErr(400, 'Unknown provider kind');
+  const base_url = String(body.base_url || saved?.base_url || PRESETS[kind].base).trim();
+  const key = body.api_key || (saved?.key_sealed ? open(saved.key_sealed, 'provider:' + saved.id) : '');
+  return { kind, base_url, key, extra: saved?.extra || JSON.stringify(pick(body.extra || {}, ['apiVersion', 'region'])) };
+};
+const modelId = (m) => { const v = String(m || '').trim(); if (!/^[\w.:\/@+-]{1,200}$/.test(v)) throw A.httpErr(400, 'Model id required'); return v; };
+R('POST', '/api/providers/discover', async ({ body }) => DISCOVER.discover(provTarget(body)), { perm: 'gateway' });
+R('POST', '/api/providers/load', async ({ s, body }) => {
+  const t = provTarget(body); const model = modelId(body.model);
+  const r = await DISCOVER.loadModel({ kind: t.kind, base: t.base_url, key: t.key, model });
+  audit(s.email, 'provider.model_load', model, { kind: t.kind, ms: r.ms });
+  return r;
+}, { perm: 'gateway' });
+R('POST', '/api/providers/test', async ({ body }) => {
+  const t = provTarget(body); const model = modelId(body.model);
+  try { return await DISCOVER.testChat({ kind: t.kind, base_url: t.base_url, extra: t.extra }, t.key, model); }
+  catch (e) { return { ok: false, error: String(e.message || e).slice(0, 600) }; }
+}, { perm: 'gateway' });
+// Create gateway routes for discovered models in one step (alias = model id unless given; existing ones are skipped).
+R('POST', '/api/providers/:id/routes', ({ s, p, body }) => {
+  if (!get('SELECT 1 FROM providers WHERE id=?', p.id)) throw A.httpErr(404, 'Provider not found');
+  const items = (Array.isArray(body.models) ? body.models : []).slice(0, 200);
+  const made = [], skipped = [];
+  tx(() => { for (const it of items) {
+    const upstream = modelId(typeof it === 'string' ? it : it.id), alias = String((typeof it === 'object' && it.alias) || upstream.replace(/[^\w.:\/-]/g, '-')).trim();
+    if (!/^[\w.:\/@+-]{1,80}$/.test(alias)) throw A.httpErr(400, 'Invalid alias: ' + alias.slice(0, 80));
+    if (get('SELECT 1 FROM routes WHERE alias=? AND provider_id=? AND upstream=?', alias, p.id, upstream)) { skipped.push(alias); continue; }
+    run('INSERT INTO routes(id,alias,provider_id,upstream,ord,in_cost,out_cost) VALUES(?,?,?,?,?,?,?)', id('r_'), alias, p.id, upstream, 0, 0, 0);
+    made.push(alias);
+  } });
+  if (made.length) audit(s.email, 'route.create_bulk', p.id, { aliases: made });
+  return { created: made, skipped };
 }, { perm: 'gateway' });
 R('DELETE', '/api/providers/:id', ({ s, p }) => { run('DELETE FROM providers WHERE id=?', p.id); audit(s.email, 'provider.delete', p.id); return { ok: true }; }, { perm: 'gateway' });
 R('GET', '/api/routes', () => all('SELECT r.*, p.name provider FROM routes r JOIN providers p ON p.id=r.provider_id ORDER BY alias, ord'), { perm: 'read' });
@@ -360,6 +410,7 @@ R('PUT', '/api/security', ({ s, body }) => { const v = updateSecurity(body || {}
 R('GET', '/api/policy', () => ({ policy: setting('policy', {}), profiles: PROFILES, defaultAgentModel: setting('defaultAgentModel', ''), publicUrl: PUBLIC_URL }), { perm: 'read' });
 R('PUT', '/api/policy', ({ s, body }) => {
   const p = { ...setting('policy', {}), ...pick(body.policy || {}, ['routing', 'piiOnlyZeroRetention', 'allowedRegions', 'cacheTtlSec', 'timeoutSec', 'maxParallelJobs', 'minRiskToFix', 'openPRs', 'mcpAutoApproveClean', 'mcpRequireHttps']) };
+  if (p.timeoutSec !== undefined) p.timeoutSec = Math.min(1800, Math.max(10, Math.round(+p.timeoutSec) || 120));
   setSetting('policy', p); if (body.defaultAgentModel !== undefined) setSetting('defaultAgentModel', String(body.defaultAgentModel));
   audit(s.email, 'policy.update', '', p); return { ok: true };
 }, { perm: '*' });
@@ -575,7 +626,14 @@ async function importState(req, res) {
 const server = http.createServer(async (req, res) => {
   const host = String(req.headers.host || '').toLowerCase();
   if (!ALLOWED_HOSTS.has(host) && !ALLOWED_HOSTS.has('*')) return send(res, 421, 'Misdirected request: unknown Host header'); // DNS-rebinding / host-header defence
-  const url = new URL(req.url, 'http://x'); // nosemgrep: regex_dos — URL parsing, no user-controlled regex
+  const url = new URL(req.url, 'http://x'); // nosemgrep: regex_dos, express_open_redirect2 — URL parsing only; redirects below use the fixed public origin
+  // Behind a trusted proxy that saw plain HTTP (e.g. Cloudflare without "Always Use HTTPS"): send the client to HTTPS
+  // before anything — sessions, keys or prompts — can travel unencrypted. 308 keeps the method and body.
+  if (process.env.GA_TRUST_PROXY && process.env.GA_TRUST_PROXY !== '0' && PUBLIC_URL.startsWith('https:') && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'http') {
+    // Target origin is the configured public URL, never the request's Host header; only path and query are kept.
+    res.writeHead(308, { location: PUBLIC_ORIGIN + url.pathname + url.search, 'cache-control': 'no-store' }); // nosemgrep: express_open_redirect2 — fixed origin from GA_PUBLIC_URL
+    return res.end();
+  }
   try {
     if (url.pathname.startsWith('/_ga/')) return internal(req, res, url);
     // Locked keystore: serve only the pages, health and the unlock endpoints — nothing that needs keys or data.

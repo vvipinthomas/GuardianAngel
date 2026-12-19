@@ -32,14 +32,15 @@ export function isBlockedIp(ip) {
   const type = net.isIPv4(a) ? 'ipv4' : net.isIPv6(a) ? 'ipv6' : null;
   return !type || BLOCKED.check(a, type);
 }
-export async function assertSafeUrl(raw) {
+/** SSRF guard for outbound URLs. what: 'MCP server' (default; honours the MCP https policy) or e.g. 'model server'. */
+export async function assertSafeUrl(raw, what = 'MCP server') {
   let u; try { u = new URL(raw); } catch { throw Object.assign(new Error('Invalid URL'), { status: 400 }); }
-  if (!['http:', 'https:'].includes(u.protocol)) throw Object.assign(new Error('Only http(s) MCP servers are allowed'), { status: 400 });
+  if (!['http:', 'https:'].includes(u.protocol)) throw Object.assign(new Error(`Only http(s) ${what}s are allowed`), { status: 400 });
   const policy = setting('policy', {});
-  if (u.protocol === 'http:' && policy.mcpRequireHttps) throw Object.assign(new Error('Policy requires https for MCP servers'), { status: 400 });
+  if (what === 'MCP server' && u.protocol === 'http:' && policy.mcpRequireHttps) throw Object.assign(new Error('Policy requires https for MCP servers'), { status: 400 });
   const host = u.hostname.replace(/^\[|\]$/g, '');
   const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => []);
-  if (!addrs.length) throw Object.assign(new Error('MCP host does not resolve'), { status: 400 });
+  if (!addrs.length) throw Object.assign(new Error(`${what} host does not resolve`), { status: 400, code: 'ENOTFOUND' });
   for (const a of addrs) if (isBlockedIp(a.address)) throw Object.assign(new Error('Blocked address (cloud metadata / link-local)'), { status: 400 });
   return u;
 }

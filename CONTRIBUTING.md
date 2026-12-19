@@ -23,14 +23,20 @@ Both `data/` and `keyring/` are git-ignored. Never commit anything from them.
 
 ### Run the tests
 
-The end-to-end suite starts real GuardianAngel processes against local fakes (model provider, MCP server, OSV mirror, OIDC identity provider, SMTP, and Azure/AWS/GCP KMS). The scanners it exercises are inside the Docker image, so the most faithful run is:
+There are two suites:
+
+- `test/e2e.mjs` starts real GuardianAngel processes and the isolated runner against local fakes: an OpenAI-compatible provider, LM Studio and Ollama, an MCP server, an OSV mirror, an OIDC identity provider, SMTP, and Azure/AWS/GCP KMS.
+- `test/tenancy.mjs` runs the Cloudflare Worker and its Durable Objects against in-memory fakes, to check tenant isolation.
+
+The scanners the e2e suite exercises are inside the Docker image, so the most faithful run is:
 
 ```bash
 docker compose build
-docker run --rm -v "$PWD:/app" -v /app/node_modules -w /app --entrypoint node guardianangel:latest test/e2e.mjs
+docker run --rm -v "$PWD:/app:ro" -v /app/node_modules -w /app --entrypoint node guardianangel:latest test/e2e.mjs
+docker run --rm -v "$PWD:/app:ro" -w /app --entrypoint node guardianangel:latest test/tenancy.mjs
 ```
 
-`npm test` also works locally if you have `git` (scanner-dependent checks need Semgrep, Trivy, Gitleaks and OSV-Scanner on `PATH`).
+`npm test` runs both locally if you have `git` (scanner-dependent checks need Semgrep, Trivy, Gitleaks and OSV-Scanner on `PATH`).
 
 ### Browser smoke test
 
@@ -43,6 +49,8 @@ node test/ui-smoke.mjs http://localhost:4100 "$TOKEN" "$(command -v google-chrom
 docker rm -f ga-ui
 ```
 
+Set `UI_SHOTS=/some/folder` to save a 1280×900 screenshot of every page and dialog, which helps when reviewing layout changes.
+
 ### Scan before you push
 
 CI runs these on every pull request; running them locally saves a round trip:
@@ -51,13 +59,13 @@ CI runs these on every pull request; running them locally saves a round trip:
 docker run --rm -v "$PWD:/src:ro" --entrypoint sh guardianangel:latest -c '
   cd /src && semgrep scan --config p/javascript --config p/nodejsscan --config p/secrets --error --exclude node_modules --exclude test . &&
   gitleaks dir /src --no-banner && trivy fs --exit-code 1 --scanners vuln,secret,misconfig --skip-dirs node_modules /src &&
-  osv-scanner -r /src'
+  osv-scanner scan source -r /src'
 ```
 
 ## Pull request checklist
 
 - [ ] One focused change per PR, with a clear description of the problem and the fix.
-- [ ] Tests added or updated in `test/e2e.mjs` for new behaviour, and the full suite passes.
+- [ ] Tests added or updated in `test/e2e.mjs` (or `test/tenancy.mjs` for the Cloudflare Worker) for new behaviour, and both suites pass.
 - [ ] No new runtime dependency without discussion in an issue first (we currently have three).
 - [ ] Every SQL statement uses bound parameters; every user-visible string is escaped (`h```).
 - [ ] No secrets, tokens, real customer data or personal information in code, tests, fixtures or screenshots.

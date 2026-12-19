@@ -1,0 +1,26 @@
+# Publish a self-hosted GuardianAngel through a Cloudflare Tunnel: public HTTPS, no open ports, no TLS certificates to
+# manage, free on any Cloudflare plan. The server keeps listening on 127.0.0.1 only.
+#
+# One-time setup (needs a domain on Cloudflare; see docs/self-host-tunnel.md):
+#   cloudflared tunnel login
+#   cloudflared tunnel create guardianangel
+#   cloudflared tunnel route dns guardianangel ga.example.com
+#   put the credentials JSON and a config.yml (see the doc) in a private folder OUTSIDE the repository
+# .env:
+#   GA_PUBLIC_URL=https://ga.example.com
+#   GA_ALLOWED_HOSTS=ga.example.com,localhost:4000,127.0.0.1:4000
+#   GA_TRUST_PROXY=cloudflare          # client IP from CF-Connecting-IP (X-Forwarded-For is forgeable behind Cloudflare)
+#   GA_TUNNEL_DIR=/path/to/that/private/folder
+# Run:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.tunnel.yml up -d --build
+services:
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run"]
+    volumes:
+      - ${GA_TUNNEL_DIR:?set GA_TUNNEL_DIR in .env (folder with config.yml and the tunnel credentials)}:/etc/cloudflared:ro
+    depends_on: [guardianangel]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

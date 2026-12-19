@@ -364,7 +364,7 @@ VIEWS.job = async (m, jid) => {
     t.innerHTML = h`<div class="card-head"><h3>Findings</h3><span class="small muted">ranked by risk</span></div><div class="table-wrap"><table><thead><tr><th>Risk</th><th>Severity</th><th>Finding</th><th>Where</th><th>Outcome</th></tr></thead><tbody>${raw(j.findings.slice(0, 300).map((f) => h`<tr><td class="num mono">${f.risk}</td><td>${raw(sev(f.severity))}</td><td>${f.title}<div class="xs muted">${f.cve || f.rule} · ${f.tool}</div></td><td class="small mono">${f.package ? `${f.package}@${f.installed}` : `${f.file}:${f.line}`}${f.fixed ? raw(h`<div class="xs muted">fixed in ${f.fixed}</div>`) : ''}</td><td class="small">${raw(outcome(f))}</td></tr>`).join(''))}</tbody></table></div>`;
     m.append(t);
   }
-  const r = $('#rep'); if (r) r.onclick = guard(async () => { const x = await api(`/api/jobs/${jid}/report`); modal('Signed remediation report', h`<p class="small">${x.signature.valid ? raw('<span class="chip ok">Signature valid</span>') : raw('<span class="chip sev sev-critical">Signature INVALID</span>')} ${x.signature.alg} over ${x.signature.over}</p><pre class="code">${JSON.stringify(x.report, null, 2).slice(0, 20000)}</pre><p class="xs muted mono">Public key (ML-DSA-65): ${x.signature.publicKey.slice(0, 64)}…</p>`, { wide: true }); });
+  const r = $('#rep'); if (r) r.onclick = guard(async () => { const x = await api(`/api/jobs/${jid}/report`); modal('Signed remediation report', h`<p class="small">${x.signature.valid ? raw('<span class="chip ok">Signature valid</span>') : raw('<span class="chip sev sev-critical">Signature INVALID</span>')} ${x.signature.alg} over ${x.signature.over}</p><pre class="code">${JSON.stringify(x.report, null, 2).slice(0, 20000)}</pre><div class="row spread"><span class="xs muted">Public key (ML-DSA-65)</span><button type="button" class="btn sm" id="copy-rk">Copy</button></div><pre class="keybox" tabindex="0">${x.signature.publicKey}</pre>`, { wide: true }); $('#copy-rk').onclick = guard(async () => { await navigator.clipboard.writeText(x.signature.publicKey); toast('Public key copied'); }); });
 };
 const outcome = (f) => f.status === 'fixed' ? h`<span class="chip ok">fixed</span><div class="xs muted">${f.fix?.title || ''}</div>` : f.status === 'rejected' ? h`<span class="chip sev sev-high">withheld</span><div class="xs muted">${(f.fix?.why || [])[0] || 'broke behaviour'}</div>` : f.status === 'advisory' ? h`<span class="chip">needs human</span><div class="xs muted">${f.fix?.reason || ''}</div>` : '<span class="chip">open</span>';
 const tl = (e) => h`<div class="tl ${e.level}"><span class="t">${fmt.time(e.ts)}</span><span class="who">${e.agent}</span><span class="msg">${e.msg}</span></div>`;
@@ -414,13 +414,71 @@ VIEWS.gateway = async (m, tab = 'providers') => {
 };
 const GW = {};
 GW.providers = async (el) => {
-  const [ps, presets] = await Promise.all([api('/api/providers'), api('/api/presets')]);
+  const [ps, presets, rts] = await Promise.all([api('/api/providers'), api('/api/presets'), api('/api/routes')]);
+  window.__routes = rts;
   el.innerHTML = h`<div class="row end mb"><button class="btn primary" id="add">Add provider</button></div>${raw(ps.length ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Type</th><th>Endpoint</th><th>Privacy</th><th>Key</th><th></th></tr></thead><tbody>${ps.map((p) => h`<tr><td><b>${p.name}</b></td><td>${presets[p.kind]?.label || p.kind}</td><td class="small mono">${p.base_url}</td><td>${raw(p.zero_retention ? '<span class="chip ok">zero retention</span>' : '')} ${p.region ? raw(h`<span class="chip">${p.region}</span>`) : ''}</td><td>${raw(p.has_key ? '<span class="chip ok">sealed</span>' : '<span class="chip">none</span>')}</td><td class="num"><button class="btn sm" data-ed="${p.id}">Edit</button> <button class="btn sm danger" data-del="${p.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty"><h3>No providers yet</h3><p>Add OpenAI, Anthropic, Gemini, Azure, Bedrock, Groq, Mistral, a local Ollama/LM Studio, or any OpenAI-compatible endpoint.</p></div>')}`;
-  const form = (p = {}) => modal(p.id ? `Edit ${p.name}` : 'Add provider', h`<label class="f">Type<select name="kind">${raw(Object.entries(presets).map(([k, v]) => `<option value="${k}" ${p.kind === k ? 'selected' : ''}>${esc(v.label)}</option>`).join(''))}</select></label>
+  const LOCAL = (k) => !!presets[k]?.local || k === 'custom';
+  const form = (p = {}) => {
+    const d = modal(p.id ? `Edit ${p.name}` : 'Add provider', h`<label class="f">Type<select name="kind">${raw(Object.entries(presets).map(([k, v]) => `<option value="${k}" ${p.kind === k ? 'selected' : ''}>${esc(v.label)}</option>`).join(''))}</select></label>
     <label class="f">Name<input name="name" value="${p.name || ''}" required placeholder="openai-prod"></label><label class="f">Base URL<input name="base_url" value="${p.base_url || ''}" placeholder="preset default"></label>
-    <label class="f">API key ${p.has_key ? '(leave blank to keep)' : ''}<input name="api_key" type="password" autocomplete="off" placeholder="Bedrock: ACCESS_KEY:SECRET_KEY[:SESSION]"></label>
+    <label class="f">API key ${p.has_key ? '(leave blank to keep)' : ''}<input name="api_key" type="password" autocomplete="off" placeholder="Not needed for LM Studio / Ollama · Bedrock: ACCESS_KEY:SECRET_KEY[:SESSION]"></label>
     <div class="grid g2"><label class="f">Data region<input name="region" value="${p.region || ''}" placeholder="ca, us, eu…"></label><label class="f">Azure API version<input name="apiVersion" placeholder="2024-10-21"></label></div>
-    <label class="check"><input type="checkbox" name="zero_retention" ${p.zero_retention ? 'checked' : ''}> Contracted zero data retention</label>`, { onSubmit: async (d) => { await api('/api/providers', { body: { ...d, id: p.id, extra: { apiVersion: d.apiVersion || undefined } } }); toast('Provider saved — key sealed with ML-KEM-768 + X25519'); route(); } });
+    <label class="check"><input type="checkbox" name="zero_retention" ${p.zero_retention ? 'checked' : ''}> Contracted zero data retention</label>
+    <div class="card" id="conn"><div class="row spread"><b>Connection &amp; models</b><button type="button" class="btn sm" id="probe">Test connection</button></div><div id="probe-out" class="small muted">Models are discovered from the address above.</div></div>`, {
+      wide: true,
+      onSubmit: async (v) => {
+        const r = await api('/api/providers', { body: { ...v, id: p.id, extra: { apiVersion: v.apiVersion || undefined } } });
+        const pick = $$('input[name^="m:"]', d).filter((c) => c.checked).map((c) => c.name.slice(2));
+        let msg = 'Provider saved — key sealed with ML-KEM-768 + X25519';
+        if (pick.length) { const rr = await api(`/api/providers/${r.id}/routes`, { body: { models: pick } }); if (rr.created.length) msg += ` · routes added: ${rr.created.join(', ')}`; }
+        toast(msg); route();
+      },
+    });
+    const fv = () => Object.fromEntries(new FormData($('form', d)));
+    const out = $('#probe-out', d);
+    let seq = 0;
+    const target = () => { const v = fv(); return { id: p.id, kind: v.kind, base_url: v.base_url, api_key: v.api_key || undefined, extra: { apiVersion: v.apiVersion || undefined } }; };
+    const render = (r) => {
+      if (!r.ok) { out.innerHTML = h`<p class="err">Could not connect.</p>${r.tried.map((t) => raw(h`<p class="xs"><span class="mono">${t.base}</span> — ${t.error}</p>`))}`; return; }
+      const local = LOCAL(fv().kind);
+      const head = h`<p><span class="chip ok">connected</span> <span class="mono small">${r.base}</span> · ${r.ms} ms · ${r.models.length} model${r.models.length === 1 ? '' : 's'}${r.changed ? raw(' · <b>address updated</b> (saved with the provider)') : ''}</p>`;
+      if (!r.listable) { out.innerHTML = head + '<p class="xs muted">This provider does not list deployments with an inference key: add routes with the exact deployment / model id.</p>'; return; }
+      if (!r.models.length) { out.innerHTML = head + h`<p class="xs muted">No models yet. ${local ? 'Download one in LM Studio / pull one with "ollama pull <model>", then test again.' : ''}</p>`; return; }
+      const routed = new Set(p.id ? (window.__routes || []).filter((x) => x.provider_id === p.id).map((x) => x.upstream) : []);
+      out.innerHTML = head + h`<p class="xs muted">Tick models to create a gateway route for each when you save (alias = model id; rename later under Routes).${local ? ' Load puts a model in memory now so the first request is fast.' : ''}</p>
+        <div class="table-wrap"><table><thead><tr><th></th><th>Model</th><th>Type</th><th>State</th><th class="num">Context</th><th></th></tr></thead><tbody>${r.models.map((m) => raw(h`<tr>
+          <td><input type="checkbox" name="m:${m.id}" ${raw(routed.has(m.id) ? 'disabled title="already routed"' : '')} aria-label="Create route for ${m.id}"></td>
+          <td><span class="mono small">${m.id}</span>${m.name && m.name !== m.id ? raw(h`<br><span class="xs muted">${m.name}</span>`) : ''}</td>
+          <td class="small">${m.type || ''}</td>
+          <td>${raw(m.loaded === true ? '<span class="chip ok">loaded</span>' : m.loaded === false ? '<span class="chip">on disk</span>' : '')}</td>
+          <td class="num small">${m.context ? Number(m.context).toLocaleString() : ''}</td>
+          <td class="num"><div class="row end">${raw(local && m.loaded === false ? h`<button type="button" class="btn sm" data-load="${m.id}">Load</button>` : '')}${raw(m.type !== 'embeddings' ? h`<button type="button" class="btn sm" data-test="${m.id}">Test</button>` : '')}</div></td></tr>`))}</tbody></table></div><div id="probe-res" class="small"></div>`;
+      for (const b of $$('[data-load]', out)) b.onclick = guard(async () => {
+        b.disabled = true; b.textContent = 'Loading…';
+        try { const x = await api('/api/providers/load', { body: { ...target(), model: b.dataset.load } }); toast(`${b.dataset.load} loaded in ${(x.ms / 1000).toFixed(1)} s`); probe(); }
+        finally { b.disabled = false; b.textContent = 'Load'; }
+      });
+      for (const b of $$('[data-test]', out)) b.onclick = guard(async () => {
+        const res = $('#probe-res', out); b.disabled = true; res.innerHTML = h`<p class="muted">Sending a test prompt to ${b.dataset.test}… (a model that is not loaded yet can take a while)</p>`;
+        try { const x = await api('/api/providers/test', { body: { ...target(), model: b.dataset.test } });
+          res.innerHTML = x.ok ? h`<p><span class="chip ok">works</span> ${b.dataset.test} answered in ${(x.ms / 1000).toFixed(1)} s: <span class="mono">${x.reply || '(empty reply)'}</span></p>` : h`<p class="err">${b.dataset.test} failed: ${x.error}</p>`; }
+        finally { b.disabled = false; }
+      });
+    };
+    const probe = guard(async () => {
+      const my = ++seq; out.innerHTML = '<p class="muted">Connecting…</p>';
+      const r = await api('/api/providers/discover', { body: target() });
+      if (my !== seq) return;
+      if (r.ok && r.changed) $('input[name=base_url]', d).value = r.base; // auto-fix e.g. localhost → host.docker.internal, missing /v1
+      render(r);
+    });
+    $('#probe', d).onclick = probe;
+    const sel = $('select[name=kind]', d), nm = $('input[name=name]', d), bu = $('input[name=base_url]', d);
+    const onKind = () => { bu.placeholder = presets[sel.value]?.base || 'https://…/v1'; if (!p.id && (!nm.value || Object.keys(presets).includes(nm.value))) nm.value = sel.value; if (LOCAL(sel.value) || p.id) probe(); };
+    sel.onchange = () => { if (!p.id) bu.value = ''; onKind(); };
+    bu.onchange = probe; $('input[name=api_key]', d).onchange = probe;
+    if (p.id || LOCAL(sel.value)) onKind(); else bu.placeholder = presets[sel.value]?.base || '';
+  };
   $('#add').onclick = () => form();
   for (const b of $$('[data-ed]', el)) b.onclick = () => form(ps.find((p) => p.id === b.dataset.ed));
   for (const b of $$('[data-del]', el)) b.onclick = guard(async () => { if (confirm('Delete provider and its routes?')) { await api(`/api/providers/${b.dataset.del}`, { method: 'DELETE' }); route(); } });
@@ -653,10 +711,11 @@ VIEWS.trust = async (m) => {
       <label class="check"><input type="checkbox" name="piiOnlyZeroRetention" ${p.piiOnlyZeroRetention ? 'checked' : ''}> Requests containing PII may only go to zero-retention or local models</label>
       <label class="f">Allowed data regions (blank = any). "canada" = every Canadian cloud region. Providers without a matching region are never used.<input name="allowedRegions" value="${(p.allowedRegions || []).join(', ')}" placeholder="canada"></label>
       <div class="grid g2"><label class="f">Parallel remediation jobs<input name="maxParallelJobs" type="number" value="${p.maxParallelJobs}"></label><label class="f">Minimum risk to auto-fix (0–100)<input name="minRiskToFix" type="number" value="${p.minRiskToFix}"></label></div>
+      <label class="f">Model request timeout, seconds (10–1800; raise it for large local models that load on first use)<input name="timeoutSec" type="number" min="10" max="1800" value="${p.timeoutSec || 120}"></label>
       <label class="check"><input type="checkbox" name="openPRs" ${p.openPRs !== false ? 'checked' : ''}> Open PRs/MRs automatically (merging is always human)</label>
       <label class="check"><input type="checkbox" name="mcpAutoApproveClean" ${p.mcpAutoApproveClean ? 'checked' : ''}> Auto-approve MCP tools that pass every poisoning check</label>
       <label class="check"><input type="checkbox" name="mcpRequireHttps" ${p.mcpRequireHttps ? 'checked' : ''}> Require HTTPS for MCP servers</label></form>
-    <div class="card"><div class="card-head"><h3>Post-quantum cryptography</h3></div><dl class="kv"><dt>Secrets at rest</dt><dd>${pqc.envelope}</dd><dt>Integrity</dt><dd>${pqc.signatures}</dd><dt>Key ID</dt><dd class="mono">${pqc.kid}</dd><dt>ML-DSA-65 public key</dt><dd class="mono xs">${pqc.mldsa65.slice(0, 96)}…</dd></dl>
+    <div class="card"><div class="card-head"><h3>Post-quantum cryptography</h3></div><dl class="kv"><dt>Secrets at rest</dt><dd>${pqc.envelope}</dd><dt>Integrity</dt><dd>${pqc.signatures}</dd><dt>Key ID</dt><dd class="mono">${pqc.kid}</dd><dt>ML-DSA-65 public key</dt><dd><div class="row spread"><span class="xs muted">${pqc.mldsa65.length.toLocaleString()} characters · verifies the audit log and signed reports</span><button type="button" class="btn sm" data-copy-key="mldsa">Copy</button></div><pre class="keybox" tabindex="0" aria-label="ML-DSA-65 public key">${pqc.mldsa65}</pre></dd></dl>
       <div class="evidence mt"><div><div class="eyebrow">Audit chain</div><b>${ver.checked}</b> entries</div><div class="arrow">→</div><div class="side-b">${raw(ver.ok ? '<span class="chip ok">intact & signed</span>' : h`<span class="chip sev sev-critical">broken at #${ver.brokenAt}</span>`)}</div></div></div></div><br>
     <form class="card form mb" id="sec"><div class="card-head"><h3>Security policy</h3><div class="row">${raw(isAdmin ? '<a class="btn sm" href="/api/backup">Download backup</a><button class="btn primary sm">Save</button>' : '<span class="xs muted">Admins can change these</span>')}</div></div>
       <fieldset class="plain" ${isAdmin ? '' : 'disabled'}>
@@ -678,8 +737,9 @@ VIEWS.trust = async (m) => {
   if ($('#vault')) renderVault($('#vault'));
   $('#sec').onsubmit = guard(async (e) => { e.preventDefault(); const f = e.target; const d = Object.fromEntries(new FormData(f)); for (const c of $$('input[type=checkbox]', f)) d[c.name] = c.checked;
     await api('/api/security', { method: 'PUT', body: d }); toast('Security policy saved & audited'); route(); });
+  for (const b of $$('[data-copy-key]', m)) b.onclick = guard(async () => { await navigator.clipboard.writeText(pqc.mldsa65); toast('ML-DSA-65 public key copied'); });
   $('#pol').onsubmit = guard(async (e) => { e.preventDefault(); const f = e.target; const d = Object.fromEntries(new FormData(f)); for (const c of $$('input[type=checkbox]', f)) d[c.name] = c.checked;
-    await api('/api/policy', { method: 'PUT', body: { defaultAgentModel: d.defaultAgentModel, policy: { routing: d.routing, piiOnlyZeroRetention: d.piiOnlyZeroRetention, allowedRegions: d.allowedRegions.split(',').map((s) => s.trim()).filter(Boolean), maxParallelJobs: +d.maxParallelJobs, minRiskToFix: +d.minRiskToFix, openPRs: d.openPRs, mcpAutoApproveClean: d.mcpAutoApproveClean, mcpRequireHttps: d.mcpRequireHttps } } }); toast('Policy saved & audited'); });
+    await api('/api/policy', { method: 'PUT', body: { defaultAgentModel: d.defaultAgentModel, policy: { routing: d.routing, piiOnlyZeroRetention: d.piiOnlyZeroRetention, allowedRegions: d.allowedRegions.split(',').map((s) => s.trim()).filter(Boolean), maxParallelJobs: +d.maxParallelJobs, minRiskToFix: +d.minRiskToFix, timeoutSec: +d.timeoutSec || 120, openPRs: d.openPRs, mcpAutoApproveClean: d.mcpAutoApproveClean, mcpRequireHttps: d.mcpRequireHttps } } }); toast('Policy saved & audited'); });
 };
 
 // ---- Trust → Encryption: key slots ----

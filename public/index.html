@@ -99,7 +99,7 @@
     <div class="fact"><b>One app</b><span>Gateway, MCP control plane, agents and security crew</span></div>
     <div class="fact"><b>6 agents</b><span>Scout, Verifier, Sentinel, Triage, Medic, Herald</span></div>
     <div class="fact"><b>FIPS 203 + 204</b><span>ML-KEM-768 sealed secrets, ML-DSA-65 signed audit log</span></div>
-    <div class="fact"><b>151 checks</b><span>End-to-end tests ship with the source and run on every pull request</span></div>
+    <div class="fact"><b>210 checks</b><span>End-to-end and tenant-isolation tests ship with the source and run on every pull request</span></div>
   </div>
 </section>
 
@@ -172,7 +172,7 @@
     <div class="feature-list">
       <div><h3>Identity &amp; governance</h3><ul><li>Microsoft Entra ID and OpenID Connect SSO</li><li>Email registration with verification and approval</li><li>Roles, teams and MFA with QR enrolment</li><li>Security policy and IP allow-list</li><li>Post-quantum-signed audit log</li></ul></div>
       <div><h3>Cost control</h3><ul><li>Budgets per key, user and team</li><li>Daily, weekly or monthly resets</li><li>My usage portal with projections</li><li>Budget requests and one-click approvals</li><li>Spend by model, key, user and team</li></ul></div>
-      <div><h3>Privacy &amp; guardrails</h3><ul><li>PII pseudonymised and restored</li><li>Credentials and prompt injection blocked</li><li>Custom rules on prompts and replies</li><li>Zero-retention and region routing</li><li>Dry-run guardrail tester</li></ul></div>
+      <div><h3>Privacy &amp; guardrails</h3><ul><li>PII pseudonymised and restored</li><li>Credentials and prompt injection blocked</li><li>Custom rules on prompts and replies</li><li>Canadian identifiers: SIN, health cards, passport, licence, bank (PIPEDA · Law 25)</li><li>Zero-retention routing; data residency that fails closed</li><li>Dry-run guardrail tester</li></ul></div>
       <div><h3>AI gateway</h3><ul><li>One OpenAI-compatible endpoint</li><li>About 20 providers plus local models</li><li>Fallback and cost-first routing</li><li>Streaming, tools and embeddings</li><li>Rate limits and key expiry</li></ul></div>
       <div><h3>MCP &amp; agents</h3><ul><li>Approved-only, hash-pinned tools</li><li>Poisoned or changed tools quarantined</li><li>Agents with skills, budgets and step limits</li><li>Global kill switch</li></ul></div>
       <div><h3>Security crew</h3><ul><li>SAST, SCA, secret and IaC scanning</li><li>Smallest safe fix, verified by your tests</li><li>Breaking fixes isolated and withheld</li><li>Legacy-safe mode</li><li>PRs and MRs that humans merge</li></ul></div>
@@ -289,9 +289,10 @@
     <div class="cols">
       <div class="card">
         <h3>Docker (any server, on-prem, air-gapped)</h3>
-        <p class="small muted">No secret to create: the first start generates its keys and an auto-unlock key on a separate volume.</p>
+        <p class="small muted">One token to create for the isolated test runner; the first start generates its keys and an auto-unlock key on a separate volume. Windows PowerShell commands are in the guide.</p>
 <pre><code>git clone https://github.com/vvipinthomas/GuardianAngel.git
 cd GuardianAngel
+echo "GA_RUNNER_TOKEN=$(openssl rand -hex 32)" &gt; .env
 docker compose up -d --build</code></pre>
         <a href="/guide/#install">Install from GitHub</a>
       </div>
@@ -305,7 +306,7 @@ deploy/aws · deploy/azure · deploy/gcp</code></pre>
       </div>
       <div class="card">
         <h3>Kubernetes · Cloudflare</h3>
-        <p class="small muted">A hardened single-replica StatefulSet for EKS, AKS and GKE with workload identity, or Cloudflare Workers + Containers with R2 backups.</p>
+        <p class="small muted">A hardened single-replica StatefulSet for EKS, AKS and GKE with workload identity, or Cloudflare Workers + Containers with R2 backups, one silo per organisation when multi-tenant.</p>
 <pre><code>kubectl apply -f deploy/kubernetes/
 npm run cf:setup &amp;&amp; npm run cf:deploy</code></pre>
         <a href="/guide/#kubernetes">Kubernetes</a> · <a href="/guide/#cloudflare">Cloudflare</a>
@@ -318,7 +319,7 @@ npm run cf:setup &amp;&amp; npm run cf:deploy</code></pre>
   <div class="wrap faq">
     <p class="kicker">Questions</p>
     <h2>Before you connect your first repository</h2>
-    <details><summary>Does my code leave my environment?</summary><p>Repositories are cloned into the GuardianAngel container and scanned there. Code only reaches a model if you set an agent model for AI patches, and then it goes through your own gateway rules: PII pseudonymised, secrets blocked, routing restricted.</p></details>
+    <details><summary>Does my code leave my environment?</summary><p>Repositories are cloned into your GuardianAngel installation and scanned there; their install and test commands run only in a separate runner container that holds no keys or secrets. Code only reaches a model if you set an agent model for AI patches, and then it goes through your own gateway rules: PII pseudonymised, secrets blocked, routing restricted.</p></details>
     <details><summary>Is it really open source?</summary><p>Yes. Apache-2.0, developed in the open at <a href="https://github.com/vvipinthomas/GuardianAngel">github.com/vvipinthomas/GuardianAngel</a>. Every pull request runs the end-to-end suite and Semgrep, Gitleaks, Trivy and OSV scans. Contributions are welcome.</p></details>
     <details><summary>What does it cost to run?</summary><p>The software is Apache-2.0. You pay for your own infrastructure (a Cloudflare Container or your own server) and your own model usage. Dependency fixes use no AI at all.</p></details>
     <details><summary>Can it merge to main by itself?</summary><p>No. Agents open pull and merge requests with evidence; people merge.</p></details>

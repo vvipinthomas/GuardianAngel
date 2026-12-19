@@ -20,6 +20,7 @@ let pass = 0; const ok = (name) => { pass++; console.log('  ✓', name); };
 const KMS = await import('../src/kms.js');
 // ---------- fixtures ----------
 const providerSaw = [];
+const LMS = { loaded: false }, OLL = { loaded: false, keep: '' }; // fake LM Studio / Ollama state
 const idpKeys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const IDP = { priv: idpKeys.privateKey, pub: idpKeys.publicKey.export({ format: 'jwk' }), evil: crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey, codes: new Map(), next: null };
 // fake SMTP server: captures every message (plain relay, AUTH accepted)
@@ -97,6 +98,21 @@ const fixture = http.createServer(async (req, res) => {
       const sig = crypto.sign('sha256', Buffer.from(head + '.' + pay), c.user.badSig ? IDP.evil : IDP.priv).toString('base64url');
       return send(200, { access_token: 'x', token_type: 'Bearer', id_token: `${head}.${pay}.${sig}` });
     }
+  }
+  // fake LM Studio (REST v1 API + OpenAI-compatible) and Ollama servers for discovery / load / test
+  if (req.url.startsWith('/lms/')) {
+    const p = req.url.slice(4);
+    if (p === '/api/v1/models') return send(200, { models: [{ type: 'llm', key: 'acme/llm-7b', display_name: 'Acme 7B', loaded_instances: LMS.loaded ? [{ id: 'acme/llm-7b' }] : [], max_context_length: 32768, size_bytes: 4e9 }, { type: 'embedding', key: 'acme/embed', display_name: 'Acme Embed', loaded_instances: [], max_context_length: 2048 }] });
+    if (p === '/api/v1/models/load' && req.method === 'POST') { if (j.model !== 'acme/llm-7b') return send(404, { error: { message: 'model not found' } }); LMS.loaded = true; return send(200, { type: 'llm', instance_id: j.model, status: 'loaded' }); }
+    if (p === '/v1/chat/completions') return send(200, { id: 'c1', object: 'chat.completion', model: j.model, choices: [{ index: 0, message: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 } });
+    return send(404, { error: 'not found' });
+  }
+  if (req.url.startsWith('/ollama/')) {
+    const p = req.url.slice(7);
+    if (p === '/api/tags') return send(200, { models: [{ name: 'llama3.2:3b', size: 2e9 }, { name: 'nomic-embed-text:latest', size: 3e8 }] });
+    if (p === '/api/ps') return send(200, { models: OLL.loaded ? [{ name: 'llama3.2:3b' }] : [] });
+    if (p === '/api/generate' && req.method === 'POST') { OLL.loaded = OLL.loaded || j.model === 'llama3.2:3b'; OLL.keep = j.keep_alive; return send(200, { model: j.model, done: true }); }
+    return send(404, {});
   }
   // fake OpenAI-compatible provider
   if (req.url === '/v1/chat/completions') {
@@ -299,6 +315,29 @@ try {
   let sp = (await call('GET', '/api/spend?days=1')).body; assert.ok(sp.byUser.some((u) => u.name === 'ana@acme.ca') && sp.byTeam.some((t) => t.name === 'support')); ok('spend report by user and by team');
   const ana2 = client(); assert.equal((await ana2('POST', '/api/login', { email: 'ana@acme.ca', password: 'ana-password-123' })).status, 200);
   assert.equal((await ana2('GET', '/api/users')).status, 403); ok('developers cannot manage users');
+
+  console.log('\nLocal models (LM Studio, Ollama): connection test, discovery, loading');
+  r = await call('POST', '/api/providers/discover', { kind: 'lmstudio', base_url: `http://localhost:${FIX}/lms` });
+  assert.ok(r.body.ok && r.body.base.endsWith('/lms/v1') && r.body.changed, JSON.stringify(r.body));
+  assert.deepEqual(r.body.models.map((m) => [m.id, m.type, m.loaded]), [['acme/llm-7b', 'llm', false], ['acme/embed', 'embeddings', false]]); ok('LM Studio: models discovered from the URL (missing /v1 added, load state and type reported)');
+  r = await call('POST', '/api/providers/discover', { kind: 'ollama', base_url: `localhost:${FIX}/ollama` });
+  assert.ok(r.body.ok && /^http:\/\/localhost:\d+\/ollama\/v1$/.test(r.body.base), JSON.stringify(r.body)); assert.deepEqual(r.body.models.map((m) => m.id), ['llama3.2:3b', 'nomic-embed-text:latest']); ok('Ollama: models discovered (scheme and /v1 added)');
+  r = await call('POST', '/api/providers/load', { kind: 'lmstudio', base_url: `http://localhost:${FIX}/lms/v1`, model: 'acme/llm-7b' }); assert.ok(r.body.loaded && LMS.loaded);
+  r = await call('POST', '/api/providers/discover', { kind: 'lmstudio', base_url: `http://localhost:${FIX}/lms/v1` }); assert.equal(r.body.models[0].loaded, true); ok('LM Studio: model loaded into memory on request and reported as loaded');
+  r = await call('POST', '/api/providers/load', { kind: 'ollama', base_url: `http://localhost:${FIX}/ollama/v1`, model: 'llama3.2:3b' }); assert.ok(r.body.loaded && OLL.loaded && OLL.keep === '60m'); ok('Ollama: model pre-loaded with keep_alive');
+  r = await call('POST', '/api/providers/test', { kind: 'lmstudio', base_url: `http://localhost:${FIX}/lms/v1`, model: 'acme/llm-7b' }); assert.ok(r.body.ok && r.body.reply === 'OK'); ok('connection test: a real prompt round-trip through the gateway adapter');
+  const closed = await new Promise((ok2) => { const sv = net.createServer().listen(0, '127.0.0.1', () => { const pt = sv.address().port; sv.close(() => ok2(pt)); }); });
+  r = await call('POST', '/api/providers/discover', { kind: 'ollama', base_url: `http://127.0.0.1:${closed}` });
+  assert.ok(!r.body.ok && r.body.tried.length >= 2 && r.body.tried.every((t) => t.error.length > 20), JSON.stringify(r.body)); ok('unreachable server: every address tried, with a plain-language hint');
+  r = await call('POST', '/api/providers/discover', { kind: 'custom', base_url: 'http://169.254.169.254/latest' });
+  assert.ok(!r.body.ok && /Blocked address/.test(r.body.tried[0].error)); ok('discovery cannot be aimed at cloud metadata (SSRF guard)');
+  assert.equal((await ana2('POST', '/api/providers/discover', { kind: 'ollama' })).status, 403); ok('only gateway admins can probe model servers');
+  r = await call('POST', '/api/providers', { kind: 'lmstudio', name: 'lmstudio', base_url: `http://localhost:${FIX}/lms/v1` }); const lmsId = r.body.id;
+  r = await call('POST', `/api/providers/${lmsId}/routes`, { models: ['acme/llm-7b', 'acme/embed'] }); assert.deepEqual(r.body.created, ['acme/llm-7b', 'acme/embed']);
+  r = await call('POST', `/api/providers/${lmsId}/routes`, { models: ['acme/llm-7b'] }); assert.deepEqual([r.body.created, r.body.skipped], [[], ['acme/llm-7b']]); ok('discovered models become gateway routes in one step (duplicates skipped)');
+  r = await gw({ model: 'acme/llm-7b', messages: [{ role: 'user', content: 'hello' }] }); assert.equal(r.status, 200); assert.equal((await r.json()).choices[0].message.content, 'OK'); ok('apps call the local model through the gateway by its discovered id');
+  r = await call('POST', '/api/providers/discover', { id: lmsId }); assert.ok(r.body.ok && r.body.models.length === 2); ok('saved providers can be re-tested from the console');
+  await call('DELETE', `/api/providers/${lmsId}`);
   await call('PUT', `/api/users/${ANA}`, { disabled: true });
   assert.equal((await ana2('GET', '/api/me')).status, 401); ok('disabling a user ends their sessions');
   assert.equal((await gw({ model: 'smart', messages: [{ role: 'user', content: 'z' }] }, ANAKEY)).status, 401); ok("disabled user's keys stop working");
@@ -602,7 +641,7 @@ try {
   const keysTxt = await (await fetch(`${BASE}/_ga/export/keys`, { headers: I })).text();
   assert.equal((await fetch(`${BASE}/_ga/export/db?ifChanged=1`, { headers: I })).status, 204); ok('export skipped when nothing changed (no needless R2 writes)');
   const P2 = PORT + 2, B2 = `http://localhost:${P2}`, boot2 = crypto.randomBytes(24).toString('base64url');
-  const srv2 = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/server.js'], { cwd: ROOT, env: { ...env, PORT: String(P2), GA_DATA_DIR: path.join(TMP, 'data2'), GA_BOOTSTRAP_TOKEN: boot2 } });
+  const srv2 = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/server.js'], { cwd: ROOT, env: { ...env, PORT: String(P2), GA_DATA_DIR: path.join(TMP, 'data2'), GA_BOOTSTRAP_TOKEN: boot2, GA_TRUST_PROXY: 'cloudflare', GA_PUBLIC_URL: `https://localhost:${P2}` } });
   let out2 = ''; srv2.stdout.on('data', (d) => (out2 += d));
   try {
     for (let i = 0; i < 50 && !/listening/.test(out2); i++) await new Promise((x) => setTimeout(x, 200));
@@ -613,6 +652,16 @@ try {
     const lg = await fetch(`${B2}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'dev@acme.ca', password: 'developer-pass-123' }) });
     assert.equal(lg.status, 200); ok('cold start restore: fresh container imports state, users can sign in');
     const k2 = await fetch(`${B2}/v1/models`, { headers: { authorization: `Bearer ${KEY}` } }); assert.equal(k2.status, 200); ok('restored virtual keys and sealed provider keys still work');
+    // Behind Cloudflare (Tunnel): plain-HTTP requests are sent to HTTPS, and the client IP comes from CF-Connecting-IP,
+    // never from the forgeable first X-Forwarded-For entry.
+    const red = await fetch(`${B2}/api/login?x=1`, { method: 'POST', redirect: 'manual', headers: { 'x-forwarded-proto': 'http', 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(red.status, 308); assert.equal(red.headers.get('location'), `https://localhost:${P2}/api/login?x=1`); ok('plain HTTP behind a proxy is redirected to HTTPS (308, method kept)');
+    const evil = await new Promise((ok2, ko) => http.request({ host: '127.0.0.1', port: P2, path: '/api/login', method: 'POST', headers: { host: 'evil.example', 'x-forwarded-proto': 'http' } }, (r) => { r.resume(); ok2(r.statusCode); }).on('error', ko).end()); // fetch cannot override Host
+    assert.equal(evil, 421); ok('the HTTPS redirect never points at an unknown host');
+    const lg2 = await fetch(`${B2}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https', 'cf-connecting-ip': '203.0.113.5', 'x-forwarded-for': '1.2.3.4, 203.0.113.5' }, body: JSON.stringify({ email: 'dev@acme.ca', password: 'developer-pass-123' }) });
+    const ck2 = lg2.headers.get('set-cookie').split(';')[0];
+    const mine = await (await fetch(`${B2}/api/me/export`, { headers: { cookie: ck2 } })).json();
+    const ips = mine.sessions.map((x) => x.ip); assert.ok(ips.includes('203.0.113.5') && !ips.includes('1.2.3.4'), JSON.stringify(ips)); ok('GA_TRUST_PROXY=cloudflare takes the client IP from CF-Connecting-IP, not a forged X-Forwarded-For');
   } finally { srv2.kill(); }
   console.log(`\n  ${pass} checks passed\n`);
   if (process.env.GA_SHOTS) { // optional: render console screenshots for docs

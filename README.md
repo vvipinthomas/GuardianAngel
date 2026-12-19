@@ -43,13 +43,15 @@ One open-source, self-hosted app: an OpenAI-compatible **AI gateway** with SSO, 
 - ✅ PII pseudonymised before it leaves, restored in replies
 - ✅ Credentials and prompt injection blocked
 - ✅ Custom keyword/regex rules on prompts **and** replies
-- ✅ Zero-retention-only routing and data-region allow-lists
+- ✅ Canadian identifiers (SIN, health cards, passport, licence, bank) — PIPEDA · Law 25 · PHIPA
+- ✅ Zero-retention-only routing; data-region allow-lists that fail closed (`canada` preset)
+- ✅ Personal-data export, erasure by pseudonym, retention purge
 
 </td><td width="50%" valign="top">
 
 **🔀 AI gateway**
 - ✅ One OpenAI-compatible endpoint, ~20 providers + any compatible server
-- ✅ Local models: Ollama, LM Studio, vLLM
+- ✅ Local models: LM Studio, Ollama, vLLM — connection test, model discovery, one-click load
 - ✅ Automatic fallback, cost-first routing, rate limits
 - ✅ Streaming, tools and embeddings
 
@@ -60,7 +62,7 @@ One open-source, self-hosted app: an OpenAI-compatible **AI gateway** with SSO, 
 
 **🩺 Security crew**
 - ✅ Semgrep, Trivy, Gitleaks, OSV-Scanner + offline engines
-- ✅ Smallest safe fix, verified against your tests
+- ✅ Smallest safe fix, verified against your tests in an isolated runner
 - ✅ Breaking fixes isolated by bisect and withheld
 - ✅ Legacy-safe mode for end-of-life stacks
 - ✅ PRs/MRs on GitHub and GitLab — humans merge
@@ -69,6 +71,7 @@ One open-source, self-hosted app: an OpenAI-compatible **AI gateway** with SSO, 
 - ✅ No secret files: cloud KMS, passphrase or recovery kit
 - ✅ Post-quantum ML-KEM-768 + ML-DSA-65
 - ✅ Docker, AWS, Azure, Google Cloud, Kubernetes, Cloudflare
+- ✅ Multi-tenant: one silo (container, database, keys) per organisation
 
 </td></tr>
 </table>
@@ -132,6 +135,14 @@ Open **http://localhost:4000/app/**, paste the one-time token, create the admin 
 3. **Access → Sign-in** — add Entra ID or another OIDC provider (optional).
 4. **Protect → Connect GitHub / GitLab** — tick repositories; the crew starts immediately.
 
+### Connect a local model (LM Studio, Ollama)
+
+1. Start the model server: LM Studio → **Developer → Start server** (port 1234), or `ollama serve` (port 11434).
+2. In GuardianAngel, go to **Gateway → Providers → Add provider** and pick *LM Studio* or *Ollama*. The console tests the connection straight away and lists the models it finds, with whether each is loaded.
+3. **Load** puts a model in memory now; **Test** sends a real prompt. Tick the models you want and **Save**: each becomes a gateway route named after the model.
+
+Inside Docker, `localhost` means the GuardianAngel container. The console corrects it to `host.docker.internal` (and adds a missing `/v1`) when that is the address that answers.
+
 Use it from any OpenAI SDK:
 
 ```python
@@ -149,6 +160,7 @@ client.chat.completions.create(model="smart", messages=[{"role": "user", "conten
 | **Azure** | VM + Managed Disk + Caddy — [`deploy/azure`](deploy/azure/README.md) | Key Vault via managed identity |
 | **Google Cloud** | Compute Engine + PD + Caddy — [`deploy/gcp`](deploy/gcp/README.md) | Cloud KMS via service account |
 | **Kubernetes** (EKS, AKS, GKE) | Hardened StatefulSet — [`deploy/kubernetes`](deploy/kubernetes/guardianangel.yaml) | KMS via workload identity |
+| **Your PC or VM + Cloudflare Tunnel** | Docker Compose with `deploy/docker-compose.tunnel.yml`: public HTTPS on any Cloudflare plan, no open ports. See [docs/self-host-tunnel.md](docs/self-host-tunnel.md) | auto key on a separate volume |
 | **Cloudflare** | Workers + Containers + R2 — `npm run cf:setup && npm run cf:deploy` | Worker secret |
 
 All three cloud guides share one [`cloud-init.yaml`](deploy/cloud-init.yaml) and grant only *wrap/unwrap on one key* — no access keys or client secrets are created.
@@ -161,7 +173,7 @@ flowchart LR
     U[Users<br/>SSO · MFA]:::p
     A[Apps & agents<br/>sk-ga-… keys]:::p
   end
-  subgraph GA[GuardianAngel — one container]
+  subgraph GA[GuardianAngel server]
     direction TB
     G[Governance<br/>roles · teams · budgets · approvals]
     R[Guardrails<br/>PII · secrets · injection · custom rules]
@@ -175,6 +187,7 @@ flowchart LR
   A --> R --> GW --> P[(Model providers)]
   A --> M --> T[(MCP servers)]
   C --> F[(GitHub / GitLab)]
+  C --> RUN[Isolated runner<br/>repo install · build · tests<br/>no keys, no data]
   K -. unlock .- KMS[(Cloud KMS / recovery kit)]
   classDef p fill:#eef,stroke:#88a
 ```
@@ -186,20 +199,28 @@ GuardianAngel is designed against the failure classes behind real AI-gateway inc
 - **No default credentials** — the first admin uses a one-time token; admins always need MFA.
 - **No secret files** — key slots with cloud KMS, passphrases and a recovery kit; the server starts *locked* rather than insecure.
 - **SSO done right** — PKCE, browser-bound single-use state, nonce, full ID-token signature validation; no account takeover through a second identity.
+- **Untrusted code stays boxed in** — repository install/build/test commands run only in a separate runner container with no keys, data or secrets.
+- **Canadian privacy built in** — SIN, provincial health numbers, passport, driver's licence and bank details pseudonymised before they leave; data residency fails closed. See [docs/privacy-canada.md](docs/privacy-canada.md).
 - **No injectable SQL** — prepared statements only. **No process spawning for MCP.** **No unknown Host headers.**
 - **Strict CSP**, CSRF tokens, server-side sessions, rate limits on every unauthenticated endpoint.
 - **Every action audited** in a tamper-evident, post-quantum-signed hash chain.
 - **Humans merge.** Agents open pull requests; a kill switch stops them all.
 
-Every pull request runs the end-to-end suite plus Semgrep, Gitleaks, Trivy, OSV-Scanner and `npm audit`, and CodeQL runs on the default branch.
+Every pull request runs the end-to-end and tenant-isolation suites plus Semgrep, Gitleaks, Trivy, OSV-Scanner and `npm audit`, and CodeQL runs on the default branch.
 
 ## Tested end to end
 
-`npm test` boots real GuardianAngel processes against local fakes — an OpenAI-compatible provider, an MCP server, an OSV mirror, an OpenID Connect identity provider, an SMTP server, and Azure Key Vault / AWS KMS / Google Cloud KMS endpoints — and runs **151 checks**: SSO with forged-token and replay attempts, registration and password reset by email, stacked budgets and approvals, guardrails on streams, locked start-up and recovery, the full crew pipeline with bisect isolation of a breaking upgrade, backups and cold-start restore.
+`npm test` runs two suites.
+
+- **End to end (`test/e2e.mjs`, 185 checks)** boots real GuardianAngel processes and the isolated runner against local fakes: an OpenAI-compatible provider, LM Studio and Ollama servers, an MCP server, an OSV mirror, an OpenID Connect identity provider, an SMTP server, and Azure Key Vault / AWS KMS / Google Cloud KMS endpoints. It covers SSO with forged-token, replay and unverified-email attempts; TOTP replay; registration and password reset by email; stacked budgets and approvals; guardrails on streams, tool calls and embeddings; Canadian PII detection and data residency; personal-data export, erasure and retention; local-model discovery and loading; SSRF guards; locked start-up and recovery; the full crew pipeline with bisect isolation of a breaking upgrade; backups and cold-start restore.
+- **Tenant isolation (`test/tenancy.mjs`, 25 checks)** runs the Cloudflare Worker and its Durable Objects against in-memory fakes: routing, per-tenant keys and backups, header spoofing, suspension and deletion.
 
 ```bash
-docker run --rm -v "$PWD:/app" -v /app/node_modules -w /app --entrypoint node guardianangel:latest test/e2e.mjs
+docker run --rm -v "$PWD:/app:ro" -v /app/node_modules -w /app --entrypoint node guardianangel:latest test/e2e.mjs
+docker run --rm -v "$PWD:/app:ro" -w /app --entrypoint node guardianangel:latest test/tenancy.mjs
 ```
+
+`test/ui-smoke.mjs` drives Chrome or Edge through every console page and dialog (set `UI_SHOTS=<folder>` to save screenshots).
 
 ## Honest limits
 

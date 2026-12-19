@@ -31,6 +31,31 @@ manifest header).
   No critical or fixable high CVEs are left in the image. CI now fails on any fixable critical CVE in the image.
 - Dependabot waits 5 days before proposing new releases.
 
+### Added — local models that just connect (LM Studio, Ollama, vLLM, any OpenAI-compatible server)
+- **Connection & models** panel in Gateway → Providers. It tests the address and lists the provider's models with
+  type, load state and context length, automatically for local servers and when editing a provider.
+- **Address auto-fix:** inside Docker, `localhost` is corrected to `host.docker.internal`, and a missing `http://` or
+  `/v1` is added. The working address is saved. Failures list every address tried, with a plain-language reason.
+- **Load** puts a model in memory (LM Studio REST API or just-in-time load; Ollama `keep_alive`). **Test** sends a real
+  prompt through the gateway adapter.
+- Ticked models become gateway routes when the provider is saved (`POST /api/providers/:id/routes`).
+- New admin endpoints `/api/providers/discover`, `/load` and `/test`, behind the same SSRF guard as MCP.
+- **Model request timeout** is now editable under Trust → Policy (10–1800 s) for large models that load on first use.
+
+### Changed
+- Trust page and signed reports show the **full ML-DSA-65 public key**, wrapped in a scrollable box with a Copy button
+  (it used to be cut short and could overflow its card).
+- Documentation brought up to date: README, user guide (install with `GA_RUNNER_TOKEN`, Windows PowerShell, Cloudflare
+  Tunnel, multi-tenancy, Canadian privacy, local models, troubleshooting), home page, CONTRIBUTING and SECURITY
+  (including a list of known limitations).
+
+### Added — self-hosting behind Cloudflare Tunnel
+- `deploy/docker-compose.tunnel.yml` and [docs/self-host-tunnel.md](docs/self-host-tunnel.md): run the full stack (with the
+  isolated runner) on your own machine with a public HTTPS address, on any Cloudflare plan.
+- `GA_TRUST_PROXY=cloudflare` takes the client IP from `CF-Connecting-IP`. Behind Cloudflare, the first
+  `X-Forwarded-For` entry can be forged by the client, which would defeat IP allow-lists and rate limits.
+- Behind a trusted proxy, plain-HTTP requests are redirected to HTTPS (308) when `GA_PUBLIC_URL` is https.
+
 ### Added — multi-tenancy (one silo per organisation)
 - **Cloudflare:** set `GA_TENANT_DOMAIN` and each organisation is served at `https://<slug>.<domain>` by its own
   container, SQLite database, encryption keys (derived per tenant with HKDF from `GA_MASTER_SECRET`, which never enters

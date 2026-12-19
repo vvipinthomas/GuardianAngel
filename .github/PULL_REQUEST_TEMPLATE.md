@@ -4,7 +4,7 @@
 
 ## How it was tested
 
-<!-- New/updated checks in test/e2e.mjs, manual steps, screenshots for UI changes (no real data). -->
+<!-- New/updated checks in test/e2e.mjs or test/tenancy.mjs, manual steps, screenshots for UI changes (no real data). -->
 
 ## Checklist
 

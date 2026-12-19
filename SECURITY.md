@@ -35,6 +35,8 @@ GuardianAngel is built against the failure classes behind the 2026 AI-gateway in
 | CSRF / clickjacking / XSS | Per-session CSRF token on every state change; strict CSP (`script-src 'self'`, no inline script or style), `frame-ancestors 'none'`, all UI output escaped. |
 | SQL injection | Prepared statements with bound parameters only. |
 | Remote code execution via MCP | The gateway never spawns processes for MCP. Only remote Streamable HTTP servers; cloud instance-metadata endpoints (AWS, Azure, Google Cloud, Alibaba — IPv4, IPv6 and IPv4-mapped forms), link-local, multicast and reserved addresses blocked; redirects refused. |
+| SSRF through model-server discovery | The provider connection test, model discovery and model loading are admin-only (gateway permission) and go through the same guard as MCP: cloud-metadata, link-local, multicast and reserved addresses are refused, and redirects are not followed. Private and local addresses stay allowed, because local model servers live there. |
+| Spoofed client IP / downgrade to HTTP | Proxy headers are ignored unless `GA_TRUST_PROXY` is set. `1` trusts the first `X-Forwarded-For` entry (for proxies that replace it, such as Caddy); `cloudflare` trusts only `CF-Connecting-IP`, because Cloudflare appends to a client-sent `X-Forwarded-For`. Behind a trusted proxy, plain-HTTP requests are redirected (308) to the configured HTTPS origin, never to the request's Host header. |
 | Host-header / DNS rebinding | Requests with an unknown `Host` are rejected (421). |
 | Provider / forge / SSO / SMTP credential theft | Sealed with a hybrid ML-KEM-768 + X25519 envelope (AES-256-GCM, 128-bit tags enforced). Only virtual-key hashes are stored. Git tokens go through `GIT_CONFIG_*` env, never argv or remote URLs. |
 | Data leakage to model providers | PII pseudonymisation with restore — including Canadian identifiers (SIN, provincial health numbers, passport, driver's licence, bank account, postal code, date of birth; English and French labels) — on chat messages, tool-call arguments and embeddings; a policy floor that pseudonymises PII for every key; credential blocking; custom keyword/regex guardrails on prompts and replies (including streams); zero-retention-only routing; region allow-lists that **fail closed** (with a `canada` preset); memory-only response cache. See [docs/privacy-canada.md](docs/privacy-canada.md). |
@@ -52,7 +54,7 @@ GuardianAngel is built against the failure classes behind the 2026 AI-gateway in
 
 ## Hardening checklist for operators
 
-- Put TLS in front (`deploy/docker-compose.tls.yml`) and set `GA_PUBLIC_URL` and `GA_ALLOWED_HOSTS`.
+- Put TLS in front (`deploy/docker-compose.tls.yml`, or a Cloudflare Tunnel with `deploy/docker-compose.tunnel.yml`) and set `GA_PUBLIC_URL` and `GA_ALLOWED_HOSTS`. Set `GA_TRUST_PROXY` to match the proxy (`1` for Caddy/nginx, `cloudflare` for Cloudflare), and claim the admin with the bootstrap token as soon as the instance is reachable.
 - Keep the isolated runner (Compose and Kubernetes start it by default). Never mount the data or keyring volumes into it. On Google Kubernetes Engine, note that containers in one pod share the metadata server: give the workload identity no permissions beyond KMS wrap/unwrap on GuardianAngel's key.
 - For Canadian personal information, set allowed data regions to `canada`, tag every provider with its region, keep "always pseudonymise" on, and choose a retention period (see [docs/privacy-canada.md](docs/privacy-canada.md)).
 - Create a recovery kit and keep it offline. In the cloud, add a KMS slot and remove the auto key.
@@ -60,3 +62,14 @@ GuardianAngel is built against the failure classes behind the 2026 AI-gateway in
 - Set a maximum key lifetime, budgets for every team, and an IP allow-list for the gateway if callers have fixed addresses.
 - Keep `ga-data` and `ga-keyring` on different disks or back them up separately.
 - Run a tagged release and subscribe to the repository's security advisories.
+- Multi-tenant Cloudflare: treat `GA_MASTER_SECRET` like a root CA key (it derives every tenant's keys), put Cloudflare Access in front of the operator API, and keep `GA_PLATFORM_TOKEN` in a password manager.
+
+## Known limitations
+
+Defence in depth reduces risk; it does not remove it. These are the open items we know about:
+
+- **DNS rebinding against outbound URLs.** MCP and model-server addresses are checked when resolved, but a hostile DNS server could answer differently at connect time. Prefer IP addresses or names under your control for internal servers.
+- **npm's bundled `tar`.** npm 12 ships node-tar 7.x, which has published high-severity CVEs fixed only in tar 8, and npm cannot yet load tar 8. npm unpacks packages only inside the isolated runner, which holds no keys or secrets.
+- **Base-image CVEs.** Debian publishes some high-severity CVEs before a fix exists; the image applies every available update at build time, and CI fails on any fixable critical CVE.
+- **Pattern-based PII detection.** Identifiers are found by pattern and checksum; names, street addresses and free-text health information are not.
+- **GKE metadata server.** Containers in one pod share it (see the checklist above).

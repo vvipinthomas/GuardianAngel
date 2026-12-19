@@ -148,7 +148,9 @@ dialog .dh { padding: var(--s5) var(--s5) 0; } dialog .db { padding: var(--s5); 
 .tabs { display: flex; gap: var(--s1); border-bottom: 1px solid var(--line); margin-bottom: var(--s5); overflow-x: auto; }
 .tabs button { background: none; border: none; padding: 10px var(--s3); font: 600 var(--t-sm) var(--font-body); color: var(--ink-3); cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
 .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--halo); }
-.kv { display: grid; grid-template-columns: 160px 1fr; gap: var(--s2) var(--s4); font-size: var(--t-sm); } .kv dt { color: var(--ink-3); } .kv dd { margin: 0; }
+.kv { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: var(--s2) var(--s4); font-size: var(--t-sm); } .kv dt { color: var(--ink-3); } .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* Long keys / hashes: wrap inside their box, scroll if very long, never overflow the card */
+.keybox { font-family: var(--font-mono); font-size: var(--t-xs, .75rem); line-height: 1.45; word-break: break-all; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 9.5em; overflow: auto; margin: var(--s1) 0 0; padding: var(--s2) var(--s3); background: var(--surface-2, rgba(127,127,127,.08)); border: 1px solid var(--line); border-radius: var(--r2, 6px); user-select: all; }
 pre.code { background: var(--surface-2); padding: var(--s4); border-radius: var(--r2); overflow: auto; font: 400 var(--t-xs)/1.6 var(--font-mono); margin: 0; white-space: pre-wrap; word-break: break-word; }
 .repo-pick { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r2); }
 .repo-pick label { display: flex; gap: var(--s3); align-items: center; padding: 8px var(--s3); border-bottom: 1px solid var(--line); font-size: var(--t-sm); }
