@@ -44,7 +44,7 @@
     "cf:logs": "npx wrangler@4 tail"
   },
   "dependencies": {
-    "@noble/curves": "^2.5.0",
+    "@noble/curves": "^2.5.1",
     "@noble/hashes": "^2.5.0",
     "@noble/post-quantum": "^0.8.0"
   },
